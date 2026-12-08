@@ -407,6 +407,55 @@
       transition: all 0.15s ease;
     }
 
+    .type-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 4px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+    }
+
+    .type-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.875rem;
+      font-weight: 700;
+      padding: 8px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .type-btn.active.expense {
+      background: #ffffff;
+      color: var(--primary);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    .type-btn.active.income {
+      background: #16a34a;
+      color: #ffffff;
+      box-shadow: 0 1px 2px rgba(22, 163, 74, 0.25);
+    }
+
+    .stat-box.income {
+      background: #dcfce7;
+      border-color: #bbf7d0;
+    }
+
+    .stat-box.income .stat-label,
+    .stat-box.income .stat-value {
+      color: #166534;
+    }
+
+    .expense-amount.income {
+      color: #16a34a;
+    }
+
     .cat-pill.active {
       background: var(--primary);
       color: #ffffff;
@@ -914,7 +963,11 @@
   <main class="container">
     <!-- Add Expense Form -->
     <section class="card" aria-label="Add expense">
-      <h2 class="card-title">Record Expense</h2>
+      <h2 class="card-title">Record Transaction</h2>
+      <div class="type-toggle" role="tablist" aria-label="Transaction type">
+        <button id="typeExpenseBtn" class="type-btn active expense" type="button">Expense</button>
+        <button id="typeIncomeBtn" class="type-btn income" type="button">Income</button>
+      </div>
       <form id="expenseForm" novalidate>
         <div class="form-row">
           <div class="field">
@@ -937,7 +990,7 @@
           <input id="noteInput" class="input" type="text" maxlength="60" placeholder="e.g., Groceries, Metro, Coffee" />
         </div>
 
-        <button class="btn-submit" type="submit">Add Expense</button>
+        <button id="submitTxBtn" class="btn-submit" type="submit">Add Expense</button>
         <div id="formError" class="form-error" role="alert">Please enter an amount greater than 0.</div>
       </form>
     </section>
@@ -952,12 +1005,22 @@
 
       <div class="summary-grid">
         <div class="stat-box primary">
-          <div class="stat-label">Monthly Total</div>
+          <div class="stat-label">Monthly Spent</div>
           <div id="monthlyTotalValue" class="stat-value">₹0.00</div>
-          <div id="monthlyCountSub" class="stat-sub">0 entries</div>
+          <div id="monthlyCountSub" class="stat-sub">0 expenses</div>
+        </div>
+        <div class="stat-box income">
+          <div class="stat-label">Monthly Income</div>
+          <div id="monthlyIncomeValue" class="stat-value">₹0.00</div>
+          <div id="monthlyIncomeSub" class="stat-sub">0 entries</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">Today</div>
+          <div class="stat-label">Net Balance</div>
+          <div id="monthlyNetValue" class="stat-value">₹0.00</div>
+          <div class="stat-sub">Income - Spent</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Today Spent</div>
           <div id="todayTotalValue" class="stat-value">₹0.00</div>
           <div id="avgDailySub" class="stat-sub">Avg ₹0.00/day</div>
         </div>
@@ -976,9 +1039,19 @@
 
       <div class="summary-grid">
         <div class="stat-box primary">
-          <div class="stat-label">Year Total</div>
+          <div class="stat-label">Year Spent</div>
           <div id="yearlyTotalValue" class="stat-value">₹0.00</div>
-          <div id="yearlyCountSub" class="stat-sub">0 entries</div>
+          <div id="yearlyCountSub" class="stat-sub">0 expenses</div>
+        </div>
+        <div class="stat-box income">
+          <div class="stat-label">Year Income</div>
+          <div id="yearlyIncomeValue" class="stat-value">₹0.00</div>
+          <div id="yearlyIncomeSub" class="stat-sub">0 entries</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Year Net</div>
+          <div id="yearlyNetValue" class="stat-value">₹0.00</div>
+          <div class="stat-sub">Income - Spent</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">Monthly Avg</div>
@@ -994,7 +1067,7 @@
     <!-- Expense History -->
     <section class="card" aria-label="Expense history">
       <div class="card-title">
-        <span>Expenses</span>
+        <span>Transactions</span>
         <button id="clearAllBtn" class="btn-danger-outline" type="button" style="display:none;">Clear All</button>
       </div>
 
@@ -1106,7 +1179,7 @@
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName('Expenses') || ss.insertSheet('Expenses');
   if (sheet.getLastRow() === 0) {
-    sheet.appendRow(['id', 'date', 'category', 'note', 'amount', 'currency', 'createdAt']);
+    sheet.appendRow(['id', 'date', 'category', 'note', 'amount', 'currency', 'createdAt', 'type']);
   }
   return sheet;
 }
@@ -1124,7 +1197,8 @@ function doGet() {
       note: String(rows[i][3] || ''),
       amount: Number(rows[i][4]) || 0,
       currency: String(rows[i][5] || 'INR'),
-      createdAt: Number(rows[i][6]) || 0
+      createdAt: Number(rows[i][6]) || 0,
+      type: String(rows[i][7] || 'expense')
     });
   }
   return ContentService.createTextOutput(JSON.stringify({ ok: true, expenses: expenses }))
@@ -1150,13 +1224,21 @@ function doPost(e) {
     for (var j = 1; j < rows.length; j++) {
       if (String(rows[j][0]) === String(x.id)) { found = j + 1; break; }
     }
-    var rowData = [x.id, x.date, x.category, x.note || '', x.amount, payload.currency || 'INR', x.createdAt || Date.now()];
-    if (found > 0) sheet.getRange(found, 1, 1, 7).setValues([rowData]);
+    var rowData = [x.id, x.date, x.category, x.note || '', x.amount, payload.currency || 'INR', x.createdAt || Date.now(), x.type || 'expense'];
+    if (found > 0) sheet.getRange(found, 1, 1, 8).setValues([rowData]);
     else sheet.appendRow(rowData);
   }
   return ContentService.createTextOutput(JSON.stringify({ ok: true }))
     .setMimeType(ContentService.MimeType.JSON);
 }`;
+
+      const DEFAULT_INCOME_CATEGORIES = [
+        { id: 'Salary', label: 'Salary', emoji: '💼', color: '#16a34a', type: 'income' },
+        { id: 'Freelance', label: 'Freelance', emoji: '💻', color: '#0284c7', type: 'income' },
+        { id: 'Bonus', label: 'Bonus', emoji: '🎁', color: '#d97706', type: 'income' },
+        { id: 'Interest', label: 'Interest', emoji: '🏦', color: '#0f766e', type: 'income' },
+        { id: 'Other Income', label: 'Other', emoji: '💰', color: '#475569', type: 'income' }
+      ];
 
       const DEFAULT_CATEGORIES = [
         { id: 'Food', label: 'Food', emoji: '🍽️', color: '#0f766e' },
@@ -1206,6 +1288,7 @@ function doPost(e) {
         currency: loadFromStorage(CURRENCY_KEY, 'INR'),
         syncUrl: loadFromStorage(SYNC_URL_KEY, ''),
         customCategories: loadFromStorage(CUSTOM_CATS_KEY, []),
+        txType: 'expense',
         selectedCategory: 'Food',
         filterCategory: 'All',
         viewYear: now.getFullYear(),
@@ -1216,7 +1299,13 @@ function doPost(e) {
         newCatColor: COLOR_CHOICES[0]
       };
       if (!Array.isArray(state.customCategories)) state.customCategories = [];
-      const getAllCategories = () => DEFAULT_CATEGORIES.concat(state.customCategories);
+      const getEntryType = (item) => (item && item.type === 'income' ? 'income' : 'expense');
+      const getCategoriesByType = (type) => {
+        const base = type === 'income' ? DEFAULT_INCOME_CATEGORIES : DEFAULT_CATEGORIES;
+        const custom = state.customCategories.filter((c) => (c.type || 'expense') === type);
+        return base.concat(custom);
+      };
+      const getAllCategories = () => DEFAULT_CATEGORIES.concat(DEFAULT_INCOME_CATEGORIES, state.customCategories);
 
       if (!Array.isArray(state.expenses)) state.expenses = [];
       if (!CURRENCIES[state.currency]) state.currency = 'INR';
@@ -1233,7 +1322,16 @@ function doPost(e) {
       const prevMonthBtn = document.getElementById('prevMonthBtn');
       const nextMonthBtn = document.getElementById('nextMonthBtn');
       const monthLabelEl = document.getElementById('monthLabel');
+      const typeExpenseBtn = document.getElementById('typeExpenseBtn');
+      const typeIncomeBtn = document.getElementById('typeIncomeBtn');
+      const submitTxBtn = document.getElementById('submitTxBtn');
       const monthlyTotalEl = document.getElementById('monthlyTotalValue');
+      const monthlyIncomeEl = document.getElementById('monthlyIncomeValue');
+      const monthlyIncomeSubEl = document.getElementById('monthlyIncomeSub');
+      const monthlyNetEl = document.getElementById('monthlyNetValue');
+      const yearlyIncomeEl = document.getElementById('yearlyIncomeValue');
+      const yearlyIncomeSubEl = document.getElementById('yearlyIncomeSub');
+      const yearlyNetEl = document.getElementById('yearlyNetValue');
       const monthlyCountEl = document.getElementById('monthlyCountSub');
       const todayTotalEl = document.getElementById('todayTotalValue');
       const avgDailyEl = document.getElementById('avgDailySub');
@@ -1372,7 +1470,11 @@ function doPost(e) {
 
       function renderCategoryPills() {
         categoryPillsEl.innerHTML = '';
-        getAllCategories().forEach((cat) => {
+        const list = getCategoriesByType(state.txType);
+        if (!list.some((c) => c.id === state.selectedCategory)) {
+          state.selectedCategory = list[0].id;
+        }
+        list.forEach((cat) => {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'cat-pill' + (state.selectedCategory === cat.id ? ' active' : '');
@@ -1400,8 +1502,11 @@ function doPost(e) {
 
       function renderFilterChips() {
         filterScrollEl.innerHTML = '';
-        const options = [{ id: 'All', label: 'All' }].concat(
-          getAllCategories().map((c) => ({ id: c.id, label: `${c.emoji} ${c.label}` }))
+        const options = [
+          { id: 'All', label: 'All' },
+          { id: '__income__', label: '💰 Income' }
+        ].concat(
+          getCategoriesByType('expense').map((c) => ({ id: c.id, label: `${c.emoji} ${c.label}` }))
         );
         options.forEach((opt) => {
           const btn = document.createElement('button');
@@ -1430,13 +1535,23 @@ function doPost(e) {
           year: 'numeric'
         });
 
-        const total = monthExpenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+        const expItems = monthExpenses.filter((i) => getEntryType(i) === 'expense');
+        const incItems = monthExpenses.filter((i) => getEntryType(i) === 'income');
+
+        const total = expItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+        const incTotal = incItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+        const netTotal = incTotal - total;
+
         monthlyTotalEl.textContent = formatMoney(total);
-        monthlyCountEl.textContent = `${monthExpenses.length} ${monthExpenses.length === 1 ? 'entry' : 'entries'}`;
+        monthlyCountEl.textContent = `${expItems.length} ${expItems.length === 1 ? 'expense' : 'expenses'}`;
+        monthlyIncomeEl.textContent = formatMoney(incTotal);
+        monthlyIncomeSubEl.textContent = `${incItems.length} ${incItems.length === 1 ? 'entry' : 'entries'}`;
+        monthlyNetEl.textContent = (netTotal < 0 ? '-' : '') + formatMoney(Math.abs(netTotal));
+        monthlyNetEl.style.color = netTotal >= 0 ? '#16a34a' : '#dc2626';
 
         const today = todayISO();
         const todayTotal = state.expenses
-          .filter((item) => item.date === today)
+          .filter((item) => item.date === today && getEntryType(item) === 'expense')
           .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
         todayTotalEl.textContent = formatMoney(todayTotal);
 
@@ -1446,14 +1561,14 @@ function doPost(e) {
         const divisor = isCurrentMonth ? Math.max(1, new Date().getDate()) : daysInMonth;
         avgDailyEl.textContent = `Avg ${formatMoney(total / divisor)}/day`;
 
-        // Category breakdown
+        // Category breakdown (expenses)
         breakdownEl.innerHTML = '';
-        if (monthExpenses.length === 0 || total <= 0) {
+        if (expItems.length === 0 || total <= 0) {
           return;
         }
 
         const totalsByCat = {};
-        monthExpenses.forEach((item) => {
+        expItems.forEach((item) => {
           totalsByCat[item.category] = (totalsByCat[item.category] || 0) + (Number(item.amount) || 0);
         });
 
@@ -1481,13 +1596,22 @@ function doPost(e) {
         const yr = state.summaryYear;
         yearLabelEl.textContent = `Year ${yr}`;
         const prefix = `${yr}-`;
-        const yearExpenses = state.expenses.filter(
+        const yearItems = state.expenses.filter(
           (item) => typeof item.date === 'string' && item.date.startsWith(prefix)
         );
+        const yearExpenses = yearItems.filter((i) => getEntryType(i) === 'expense');
+        const yearIncomes = yearItems.filter((i) => getEntryType(i) === 'income');
 
         const total = yearExpenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+        const incTotal = yearIncomes.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+        const netTotal = incTotal - total;
+
         yearlyTotalEl.textContent = formatMoney(total);
-        yearlyCountEl.textContent = `${yearExpenses.length} ${yearExpenses.length === 1 ? 'entry' : 'entries'} in ${yr}`;
+        yearlyCountEl.textContent = `${yearExpenses.length} ${yearExpenses.length === 1 ? 'expense' : 'expenses'} in ${yr}`;
+        yearlyIncomeEl.textContent = formatMoney(incTotal);
+        yearlyIncomeSubEl.textContent = `${yearIncomes.length} ${yearIncomes.length === 1 ? 'entry' : 'entries'}`;
+        yearlyNetEl.textContent = (netTotal < 0 ? '-' : '') + formatMoney(Math.abs(netTotal));
+        yearlyNetEl.style.color = netTotal >= 0 ? '#16a34a' : '#dc2626';
 
         const monthTotals = new Array(12).fill(0);
         yearExpenses.forEach((item) => {
@@ -1580,7 +1704,9 @@ function doPost(e) {
         const visible =
           state.filterCategory === 'All'
             ? monthExpenses
-            : monthExpenses.filter((item) => item.category === state.filterCategory);
+            : state.filterCategory === '__income__'
+              ? monthExpenses.filter((item) => getEntryType(item) === 'income')
+              : monthExpenses.filter((item) => item.category === state.filterCategory && getEntryType(item) === 'expense');
 
         expenseListEl.innerHTML = '';
 
@@ -1631,9 +1757,10 @@ function doPost(e) {
           const right = document.createElement('div');
           right.className = 'expense-right';
 
+          const isInc = getEntryType(item) === 'income';
           const amtEl = document.createElement('div');
-          amtEl.className = 'expense-amount';
-          amtEl.textContent = formatMoney(item.amount);
+          amtEl.className = 'expense-amount' + (isInc ? ' income' : '');
+          amtEl.textContent = (isInc ? '+ ' : '') + formatMoney(item.amount);
 
           const delBtn = document.createElement('button');
           delBtn.className = 'btn-delete';
@@ -1765,10 +1892,11 @@ function doPost(e) {
         const t = todayISO();
         const ym = `${state.viewYear}-${String(state.viewMonth + 1).padStart(2, '0')}`;
         const samples = [
-          { id: 's1_' + Date.now(), amount: 420, category: 'Food', date: t, note: 'Lunch & coffee', createdAt: 1 },
-          { id: 's2_' + Date.now(), amount: 180, category: 'Transport', date: t, note: 'Metro & auto', createdAt: 2 },
-          { id: 's3_' + Date.now(), amount: 1450, category: 'Bills', date: `${ym}-05`, note: 'Internet bill', createdAt: 3 },
-          { id: 's4_' + Date.now(), amount: 899, category: 'Shopping', date: `${ym}-03`, note: 'Household supplies', createdAt: 4 }
+          { id: 's0_' + Date.now(), type: 'income', amount: 45000, category: 'Salary', date: `${ym}-01`, note: 'Monthly salary', createdAt: 0 },
+          { id: 's1_' + Date.now(), type: 'expense', amount: 420, category: 'Food', date: t, note: 'Lunch & coffee', createdAt: 1 },
+          { id: 's2_' + Date.now(), type: 'expense', amount: 180, category: 'Transport', date: t, note: 'Metro & auto', createdAt: 2 },
+          { id: 's3_' + Date.now(), type: 'expense', amount: 1450, category: 'Bills', date: `${ym}-05`, note: 'Internet bill', createdAt: 3 },
+          { id: 's4_' + Date.now(), type: 'expense', amount: 899, category: 'Shopping', date: `${ym}-03`, note: 'Household supplies', createdAt: 4 }
         ];
         state.expenses = samples.concat(state.expenses);
         saveToStorage(STORAGE_KEY, state.expenses);
@@ -1790,11 +1918,12 @@ function doPost(e) {
           return str;
         };
 
-        const rows = [['Date', 'Category', 'Note', 'Amount', 'Currency']];
+        const rows = [['Date', 'Type', 'Category', 'Note', 'Amount', 'Currency']];
         const sorted = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date));
         sorted.forEach((item) => {
           rows.push([
             item.date,
+            getEntryType(item),
             item.category,
             item.note || '',
             Number(item.amount).toFixed(2),
@@ -1833,6 +1962,7 @@ function doPost(e) {
 
         const entry = {
           id: 'exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          type: state.txType,
           amount: Math.round(amount * 100) / 100,
           category: state.selectedCategory,
           date: dateVal,
@@ -1855,7 +1985,7 @@ function doPost(e) {
         noteInput.value = '';
         render();
         pushToCloud({ action: 'upsert', expense: entry, currency: state.currency });
-        showToast('Expense added');
+        showToast(state.txType === 'income' ? 'Income added' : 'Expense added');
       });
 
       currencySelect.addEventListener('change', () => {
@@ -2061,7 +2191,8 @@ function doPost(e) {
           id: name,
           label: name,
           emoji: state.newCatEmoji,
-          color: state.newCatColor
+          color: state.newCatColor,
+          type: state.txType
         };
         state.customCategories.push(newCat);
         state.selectedCategory = newCat.id;
@@ -2070,6 +2201,19 @@ function doPost(e) {
         render();
         showToast(`Added category "${name}"`);
       });
+
+      function setTxType(type) {
+        state.txType = type;
+        typeExpenseBtn.classList.toggle('active', type === 'expense');
+        typeIncomeBtn.classList.toggle('active', type === 'income');
+        submitTxBtn.textContent = type === 'income' ? 'Add Income' : 'Add Expense';
+        submitTxBtn.style.backgroundColor = type === 'income' ? '#16a34a' : '';
+        noteInput.placeholder = type === 'income' ? 'e.g., Monthly salary, Client payout' : 'e.g., Groceries, Metro, Coffee';
+        renderCategoryPills();
+      }
+
+      typeExpenseBtn.addEventListener('click', () => setTxType('expense'));
+      typeIncomeBtn.addEventListener('click', () => setTxType('income'));
 
       updateSyncStatusUI();
       render();
