@@ -1170,6 +1170,7 @@
       const STORAGE_KEY = 'pocketledger_expenses_v1';
       const CURRENCY_KEY = 'pocketledger_currency_v1';
       const SYNC_URL_KEY = 'pocketledger_sync_url_v1';
+      const DEFAULT_SYNC_URL = '';
       const CUSTOM_CATS_KEY = 'pocketledger_categories_v1';
 
       const EMOJI_CHOICES = ['🏠', '✈️', '🎓', '🎁', '🐾', '☕', '🚗', '📱', '🏋️', '💼', '🛒', '💳'];
@@ -1184,15 +1185,27 @@
   return sheet;
 }
 
+function formatSheetDate_(val, tz) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, tz, 'yyyy-MM-dd');
+  }
+  var s = String(val || '');
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  var d = new Date(s);
+  if (!isNaN(d.getTime())) return Utilities.formatDate(d, tz, 'yyyy-MM-dd');
+  return s;
+}
+
 function doGet() {
   var sheet = getSheet_();
+  var tz = Session.getScriptTimeZone();
   var rows = sheet.getDataRange().getValues();
   var expenses = [];
   for (var i = 1; i < rows.length; i++) {
     if (!rows[i][0]) continue;
     expenses.push({
       id: String(rows[i][0]),
-      date: String(rows[i][1]),
+      date: formatSheetDate_(rows[i][1], tz),
       category: String(rows[i][2]),
       note: String(rows[i][3] || ''),
       amount: Number(rows[i][4]) || 0,
@@ -1286,7 +1299,7 @@ function doPost(e) {
       let state = {
         expenses: loadFromStorage(STORAGE_KEY, []),
         currency: loadFromStorage(CURRENCY_KEY, 'INR'),
-        syncUrl: loadFromStorage(SYNC_URL_KEY, ''),
+        syncUrl: loadFromStorage(SYNC_URL_KEY, DEFAULT_SYNC_URL) || DEFAULT_SYNC_URL,
         customCategories: loadFromStorage(CUSTOM_CATS_KEY, []),
         txType: 'expense',
         selectedCategory: 'Food',
@@ -1824,9 +1837,27 @@ function doPost(e) {
           const data = await res.json();
           if (!data || !Array.isArray(data.expenses)) throw new Error('Invalid response');
 
+          const normalizeDate = (val) => {
+            const s = String(val || '');
+            if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+            const d = new Date(s);
+            if (!isNaN(d.getTime())) {
+              const y = d.getFullYear();
+              const m = String(d.getMonth() + 1).padStart(2, '0');
+              const day = String(d.getDate()).padStart(2, '0');
+              return `${y}-${m}-${day}`;
+            }
+            return todayISO();
+          };
+
           const byId = new Map();
           data.expenses.forEach((item) => {
-            if (item && item.id) byId.set(String(item.id), item);
+            if (item && item.id) {
+              item.date = normalizeDate(item.date);
+              item.amount = Number(item.amount) || 0;
+              item.type = item.type === 'income' ? 'income' : 'expense';
+              byId.set(String(item.id), item);
+            }
           });
 
           const localOnly = [];
@@ -1983,6 +2014,7 @@ function doPost(e) {
 
         amountInput.value = '';
         noteInput.value = '';
+        dateInput.value = todayISO();
         render();
         pushToCloud({ action: 'upsert', expense: entry, currency: state.currency });
         showToast(state.txType === 'income' ? 'Income added' : 'Expense added');
