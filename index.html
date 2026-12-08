@@ -387,6 +387,116 @@
       transform: rotate(-90deg);
     }
 
+    /* Lending Section */
+    .lending-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: flex-end;
+    }
+
+    .lending-badge.borrow {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .people-summary-box {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .people-summary-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.875rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .people-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .person-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .person-net.owe-you {
+      color: #16a34a;
+      font-weight: 700;
+    }
+
+    .person-net.you-owe {
+      color: #dc2626;
+      font-weight: 700;
+    }
+
+    .person-net.settled {
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    /* Lending Section */
+    .lending-badge {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    .lending-badge.all-clear {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .lending-form-grid {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .btn-repaid {
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-repaid.done {
+      background: #dcfce7;
+      border-color: #bbf7d0;
+      color: #166534;
+    }
+
+    .expense-item.settled {
+      opacity: 0.68;
+    }
+
+    .expense-item.settled .expense-note,
+    .expense-item.settled .expense-amount {
+      text-decoration: line-through;
+    }
+
     /* Yearly 12-month chart */
     .year-bars {
       display: grid;
@@ -1214,6 +1324,48 @@
         <div id="expenseList" class="expense-list"></div>
       </div>
     </section>
+    <!-- Lending Tracker -->
+    <section class="card" aria-label="Lending and borrowing tracker">
+      <div class="card-title" style="align-items:flex-start; gap:8px;">
+        <span>Lending &amp; Borrowing</span>
+        <div class="lending-badges">
+          <span id="lendingPendingBadge" class="lending-badge">Owed to you: ₹0.00</span>
+          <span id="borrowPendingBadge" class="lending-badge borrow">You owe: ₹0.00</span>
+        </div>
+      </div>
+
+      <div class="type-toggle" role="tablist" aria-label="Lend or borrow">
+        <button id="kindLentBtn" class="type-btn active expense" type="button">Lent (Owed to me)</button>
+        <button id="kindBorrowedBtn" class="type-btn income" type="button" style="color:var(--text-muted);">Borrowed (I owe)</button>
+      </div>
+
+      <form id="lendingForm" novalidate style="margin-bottom: 12px;">
+        <div class="lending-form-grid">
+          <input id="lendPersonInput" class="input" type="text" maxlength="35" placeholder="Person name" required />
+          <input id="lendAmountInput" class="input" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="Amount" required />
+        </div>
+        <div class="lending-form-grid">
+          <input id="lendDateInput" class="input" type="date" required />
+          <input id="lendNoteInput" class="input" type="text" maxlength="50" placeholder="Note (optional)" />
+        </div>
+        <button id="submitLendBtn" class="btn-submit" type="submit" style="min-height:42px;">Add Lending</button>
+        <div id="lendFormError" class="form-error" role="alert">Enter a person name and amount greater than 0.</div>
+      </form>
+
+      <div id="lendingList" class="expense-list"></div>
+
+      <div class="people-summary-box">
+        <div class="people-summary-header">
+          <button id="togglePeopleBtn" class="collapse-toggle" type="button" aria-expanded="false" aria-controls="peopleSummaryBody">
+            <span id="peopleChevron" class="collapse-chevron collapsed">&#9662;</span>
+            <span id="peopleTitleText">People Summary (0)</span>
+          </button>
+        </div>
+        <div id="peopleSummaryBody" style="display:none;">
+          <div id="peopleSummaryList" class="people-list"></div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- Toast Notification -->
@@ -1317,6 +1469,7 @@
       const SYNC_URL_KEY = 'pocketledger_sync_url_v1';
       const DEFAULT_SYNC_URL = '';
       const CUSTOM_CATS_KEY = 'pocketledger_categories_v1';
+      const LENDING_KEY = 'pocketledger_lending_v1';
 
       const EMOJI_CHOICES = ['🏠', '✈️', '🎓', '🎁', '🐾', '☕', '🚗', '📱', '🏋️', '💼', '🛒', '💳'];
       const COLOR_CHOICES = ['#0f766e', '#0284c7', '#7c3aed', '#db2777', '#d97706', '#16a34a'];
@@ -1359,7 +1512,25 @@ function doGet() {
       type: String(rows[i][7] || 'expense')
     });
   }
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, expenses: expenses }))
+  var lendSheet = ss.getSheetByName('Lending');
+  var lending = [];
+  if (lendSheet) {
+    var lRows = lendSheet.getDataRange().getValues();
+    for (var k = 1; k < lRows.length; k++) {
+      if (!lRows[k][0]) continue;
+      lending.push({
+        id: String(lRows[k][0]),
+        person: String(lRows[k][1] || ''),
+        amount: Number(lRows[k][2]) || 0,
+        date: formatSheetDate_(lRows[k][3], tz),
+        note: String(lRows[k][4] || ''),
+        repaid: Boolean(lRows[k][5]),
+        createdAt: Number(lRows[k][6]) || 0,
+        kind: String(lRows[k][7] || 'lent')
+      });
+    }
+  }
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, expenses: expenses, lending: lending }))
     .setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -1385,6 +1556,27 @@ function doPost(e) {
     var rowData = [x.id, x.date, x.category, x.note || '', x.amount, payload.currency || 'INR', x.createdAt || Date.now(), x.type || 'expense'];
     if (found > 0) sheet.getRange(found, 1, 1, 8).setValues([rowData]);
     else sheet.appendRow(rowData);
+  } else if (payload.action === 'lending_upsert' && payload.loan) {
+    var ss2 = SpreadsheetApp.getActiveSpreadsheet();
+    var ls = ss2.getSheetByName('Lending') || ss2.insertSheet('Lending');
+    if (ls.getLastRow() === 0) ls.appendRow(['id', 'person', 'amount', 'date', 'note', 'repaid', 'createdAt', 'kind']);
+    var l = payload.loan;
+    var lRows = ls.getDataRange().getValues();
+    var lFound = -1;
+    for (var m = 1; m < lRows.length; m++) {
+      if (String(lRows[m][0]) === String(l.id)) { lFound = m + 1; break; }
+    }
+    var lData = [l.id, l.person, l.amount, l.date, l.note || '', Boolean(l.repaid), l.createdAt || Date.now(), l.kind || 'lent'];
+    if (lFound > 0) ls.getRange(lFound, 1, 1, 8).setValues([lData]);
+    else ls.appendRow(lData);
+  } else if (payload.action === 'lending_delete' && payload.id) {
+    var lsDel = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Lending');
+    if (lsDel) {
+      var dRows = lsDel.getDataRange().getValues();
+      for (var n = dRows.length - 1; n >= 1; n--) {
+        if (String(dRows[n][0]) === String(payload.id)) lsDel.deleteRow(n + 1);
+      }
+    }
   }
   return ContentService.createTextOutput(JSON.stringify({ ok: true }))
     .setMimeType(ContentService.MimeType.JSON);
@@ -1446,6 +1638,7 @@ function doPost(e) {
         currency: loadFromStorage(CURRENCY_KEY, 'INR'),
         syncUrl: loadFromStorage(SYNC_URL_KEY, DEFAULT_SYNC_URL) || DEFAULT_SYNC_URL,
         customCategories: loadFromStorage(CUSTOM_CATS_KEY, []),
+        lending: loadFromStorage(LENDING_KEY, []),
         txType: 'expense',
         selectedCategory: 'Food',
         filterCategory: 'All',
@@ -1453,12 +1646,15 @@ function doPost(e) {
         viewMonth: now.getMonth(), // 0-indexed
         selectedDay: null, // YYYY-MM-DD or null
         txExpanded: false,
+        lendKind: 'lent',
+        peopleSummaryExpanded: false,
         summaryYear: now.getFullYear(),
         lastDeleted: null,
         newCatEmoji: EMOJI_CHOICES[0],
         newCatColor: COLOR_CHOICES[0]
       };
       if (!Array.isArray(state.customCategories)) state.customCategories = [];
+      if (!Array.isArray(state.lending)) state.lending = [];
       const getEntryType = (item) => (item && item.type === 'income' ? 'income' : 'expense');
       const getCategoriesByType = (type) => {
         const base = type === 'income' ? DEFAULT_INCOME_CATEGORIES : DEFAULT_CATEGORIES;
@@ -1545,6 +1741,23 @@ function doPost(e) {
       const catFormError = document.getElementById('catFormError');
       const customCatsManager = document.getElementById('customCatsManager');
       const customCatChips = document.getElementById('customCatChips');
+      const lendingPendingBadgeEl = document.getElementById('lendingPendingBadge');
+      const borrowPendingBadgeEl = document.getElementById('borrowPendingBadge');
+      const kindLentBtn = document.getElementById('kindLentBtn');
+      const kindBorrowedBtn = document.getElementById('kindBorrowedBtn');
+      const submitLendBtn = document.getElementById('submitLendBtn');
+      const lendingForm = document.getElementById('lendingForm');
+      const togglePeopleBtn = document.getElementById('togglePeopleBtn');
+      const peopleChevronEl = document.getElementById('peopleChevron');
+      const peopleTitleTextEl = document.getElementById('peopleTitleText');
+      const peopleSummaryBodyEl = document.getElementById('peopleSummaryBody');
+      const peopleSummaryListEl = document.getElementById('peopleSummaryList');
+      const lendPersonInput = document.getElementById('lendPersonInput');
+      const lendAmountInput = document.getElementById('lendAmountInput');
+      const lendDateInput = document.getElementById('lendDateInput');
+      const lendNoteInput = document.getElementById('lendNoteInput');
+      const lendFormError = document.getElementById('lendFormError');
+      const lendingListEl = document.getElementById('lendingList');
       const exportJsonBtn = document.getElementById('exportJsonBtn');
       const importJsonBtn = document.getElementById('importJsonBtn');
       const importJsonInput = document.getElementById('importJsonInput');
@@ -2041,6 +2254,198 @@ function doPost(e) {
         });
       }
 
+      const getLoanKind = (loan) => (loan && loan.kind === 'borrowed' ? 'borrowed' : 'lent');
+
+      function renderPeopleSummary() {
+        const groups = new Map();
+        state.lending.forEach((loan) => {
+          const rawName = (loan.person || '').trim();
+          if (!rawName) return;
+          const key = rawName.toLowerCase();
+          if (!groups.has(key)) {
+            groups.set(key, {
+              name: rawName,
+              pendingLent: 0,
+              pendingBorrowed: 0,
+              totalLent: 0,
+              totalBorrowed: 0,
+              count: 0
+            });
+          }
+          const g = groups.get(key);
+          const amt = Number(loan.amount) || 0;
+          const kind = getLoanKind(loan);
+          g.count += 1;
+          if (kind === 'borrowed') {
+            g.totalBorrowed += amt;
+            if (!loan.repaid) g.pendingBorrowed += amt;
+          } else {
+            g.totalLent += amt;
+            if (!loan.repaid) g.pendingLent += amt;
+          }
+        });
+
+        const people = Array.from(groups.values()).sort((a, b) => {
+          const netA = Math.abs(a.pendingLent - a.pendingBorrowed);
+          const netB = Math.abs(b.pendingLent - b.pendingBorrowed);
+          return netB - netA || a.name.localeCompare(b.name);
+        });
+
+        peopleTitleTextEl.textContent = `People Summary (${people.length})`;
+        peopleSummaryBodyEl.style.display = state.peopleSummaryExpanded ? 'block' : 'none';
+        peopleChevronEl.classList.toggle('collapsed', !state.peopleSummaryExpanded);
+        togglePeopleBtn.setAttribute('aria-expanded', state.peopleSummaryExpanded ? 'true' : 'false');
+
+        peopleSummaryListEl.innerHTML = '';
+        if (people.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.style.padding = '10px';
+          empty.textContent = 'No people recorded yet.';
+          peopleSummaryListEl.appendChild(empty);
+          return;
+        }
+
+        people.forEach((p) => {
+          const net = p.pendingLent - p.pendingBorrowed;
+          const row = document.createElement('div');
+          row.className = 'person-row';
+
+          const left = document.createElement('div');
+          left.className = 'expense-info';
+          const nameEl = document.createElement('div');
+          nameEl.className = 'expense-note';
+          nameEl.textContent = p.name;
+
+          const subEl = document.createElement('div');
+          subEl.className = 'expense-sub';
+          const parts = [];
+          if (p.totalLent > 0) parts.push(`Lent ${formatMoney(p.totalLent)}`);
+          if (p.totalBorrowed > 0) parts.push(`Borrowed ${formatMoney(p.totalBorrowed)}`);
+          parts.push(`${p.count} ${p.count === 1 ? 'entry' : 'entries'}`);
+          subEl.textContent = parts.join(' • ');
+
+          left.appendChild(nameEl);
+          left.appendChild(subEl);
+
+          const right = document.createElement('div');
+          right.className = 'person-net ' + (net > 0 ? 'owe-you' : net < 0 ? 'you-owe' : 'settled');
+          right.style.textAlign = 'right';
+          right.style.fontSize = '0.875rem';
+          if (net > 0) {
+            right.textContent = `Owes you ${formatMoney(net)}`;
+          } else if (net < 0) {
+            right.textContent = `You owe ${formatMoney(Math.abs(net))}`;
+          } else {
+            right.textContent = 'Settled';
+          }
+
+          row.appendChild(left);
+          row.appendChild(right);
+          peopleSummaryListEl.appendChild(row);
+        });
+      }
+
+      function renderLending() {
+        const pendingLent = state.lending
+          .filter((l) => !l.repaid && getLoanKind(l) === 'lent')
+          .reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
+        const pendingBorrowed = state.lending
+          .filter((l) => !l.repaid && getLoanKind(l) === 'borrowed')
+          .reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
+
+        lendingPendingBadgeEl.textContent = `Owed to you: ${formatMoney(pendingLent)}`;
+        lendingPendingBadgeEl.classList.toggle('all-clear', pendingLent <= 0);
+        borrowPendingBadgeEl.textContent = `You owe: ${formatMoney(pendingBorrowed)}`;
+        borrowPendingBadgeEl.classList.toggle('all-clear', pendingBorrowed <= 0);
+
+        renderPeopleSummary();
+
+        lendingListEl.innerHTML = '';
+        if (state.lending.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.style.padding = '12px';
+          empty.textContent = 'No lending or borrowing records yet.';
+          lendingListEl.appendChild(empty);
+          return;
+        }
+
+        const sorted = [...state.lending].sort((a, b) => {
+          if (Boolean(a.repaid) !== Boolean(b.repaid)) return a.repaid ? 1 : -1;
+          return (b.date + (b.createdAt || 0)).localeCompare(a.date + (a.createdAt || 0));
+        });
+
+        sorted.forEach((loan) => {
+          const el = document.createElement('div');
+          el.className = 'expense-item' + (loan.repaid ? ' settled' : '');
+
+          const left = document.createElement('div');
+          left.className = 'expense-left';
+
+          const isBorrowed = getLoanKind(loan) === 'borrowed';
+          const emoji = document.createElement('div');
+          emoji.className = 'expense-emoji';
+          emoji.textContent = loan.repaid ? '✅' : (isBorrowed ? '↙️' : '↗️');
+
+          const info = document.createElement('div');
+          info.className = 'expense-info';
+
+          const titleEl = document.createElement('div');
+          titleEl.className = 'expense-note';
+          titleEl.textContent = loan.person;
+
+          const subEl = document.createElement('div');
+          subEl.className = 'expense-sub';
+          subEl.textContent = (isBorrowed ? 'Borrowed' : 'Lent') + ` • ${formatDisplayDate(loan.date)}` + (loan.note ? ` • ${loan.note}` : '');
+
+          info.appendChild(titleEl);
+          info.appendChild(subEl);
+          left.appendChild(emoji);
+          left.appendChild(info);
+
+          const right = document.createElement('div');
+          right.className = 'expense-right';
+
+          const amtEl = document.createElement('div');
+          amtEl.className = 'expense-amount';
+          amtEl.textContent = formatMoney(loan.amount);
+
+          const toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.className = 'btn-repaid' + (loan.repaid ? ' done' : '');
+          toggleBtn.textContent = loan.repaid ? 'Repaid' : 'Mark Repaid';
+          toggleBtn.addEventListener('click', () => {
+            loan.repaid = !loan.repaid;
+            saveToStorage(LENDING_KEY, state.lending);
+            renderLending();
+            pushToCloud({ action: 'lending_upsert', loan });
+            showToast(loan.repaid ? 'Marked as repaid' : 'Marked as pending');
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-delete';
+          delBtn.setAttribute('aria-label', 'Delete lending record');
+          delBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`;
+          delBtn.addEventListener('click', () => {
+            state.lending = state.lending.filter((x) => x.id !== loan.id);
+            saveToStorage(LENDING_KEY, state.lending);
+            renderLending();
+            pushToCloud({ action: 'lending_delete', id: loan.id });
+            showToast('Lending record deleted');
+          });
+
+          right.appendChild(amtEl);
+          right.appendChild(toggleBtn);
+          right.appendChild(delBtn);
+
+          el.appendChild(left);
+          el.appendChild(right);
+          lendingListEl.appendChild(el);
+        });
+      }
+
       function render() {
         currencySelect.value = state.currency;
         renderCategoryPills();
@@ -2050,6 +2455,7 @@ function doPost(e) {
         renderCalendar(monthExpenses);
         renderYearlySummary();
         renderExpenseList(monthExpenses);
+        renderLending();
       }
 
       function updateSyncStatusUI(msg) {
@@ -2121,7 +2527,33 @@ function doPost(e) {
 
           state.expenses = Array.from(byId.values());
           saveToStorage(STORAGE_KEY, state.expenses);
+
+          const localOnlyLoans = [];
+          if (Array.isArray(data.lending)) {
+            const loanMap = new Map();
+            data.lending.forEach((l) => {
+              if (l && l.id) {
+                l.date = normalizeDate(l.date);
+                l.amount = Number(l.amount) || 0;
+                l.repaid = Boolean(l.repaid);
+                l.kind = l.kind === 'borrowed' ? 'borrowed' : 'lent';
+                loanMap.set(String(l.id), l);
+              }
+            });
+            state.lending.forEach((l) => {
+              if (l && l.id && !loanMap.has(String(l.id))) {
+                localOnlyLoans.push(l);
+                loanMap.set(String(l.id), l);
+              }
+            });
+            state.lending = Array.from(loanMap.values());
+            saveToStorage(LENDING_KEY, state.lending);
+          }
           render();
+
+          for (const loan of localOnlyLoans) {
+            await pushToCloud({ action: 'lending_upsert', loan });
+          }
 
           for (const item of localOnly) {
             await pushToCloud({ action: 'upsert', expense: item, currency: state.currency });
@@ -2145,6 +2577,7 @@ function doPost(e) {
           exportedAt: new Date().toISOString(),
           currency: state.currency,
           customCategories: state.customCategories,
+          lending: state.lending,
           expenses: state.expenses
         };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -2228,6 +2661,68 @@ function doPost(e) {
 
       // Event Listeners
       dateInput.value = todayISO();
+      lendDateInput.value = todayISO();
+
+      lendingForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const person = lendPersonInput.value.trim();
+        const amount = parseFloat(lendAmountInput.value);
+        const dateVal = lendDateInput.value || todayISO();
+        const noteVal = lendNoteInput.value.trim();
+
+        if (!person || !Number.isFinite(amount) || amount <= 0) {
+          lendFormError.style.display = 'block';
+          return;
+        }
+        lendFormError.style.display = 'none';
+
+        const loan = {
+          id: 'loan_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          kind: state.lendKind,
+          person,
+          amount: Math.round(amount * 100) / 100,
+          date: dateVal,
+          note: noteVal,
+          repaid: false,
+          createdAt: Date.now()
+        };
+
+        state.lending.unshift(loan);
+        saveToStorage(LENDING_KEY, state.lending);
+        lendPersonInput.value = '';
+        lendAmountInput.value = '';
+        lendNoteInput.value = '';
+        lendDateInput.value = todayISO();
+        renderLending();
+        pushToCloud({ action: 'lending_upsert', loan });
+        showToast(state.lendKind === 'borrowed' ? 'Borrow record added' : 'Lending record added');
+      });
+
+      function setLendKind(kind) {
+        state.lendKind = kind;
+        kindLentBtn.classList.toggle('active', kind === 'lent');
+        kindBorrowedBtn.classList.toggle('active', kind === 'borrowed');
+        if (kind === 'borrowed') {
+          kindBorrowedBtn.style.backgroundColor = '#dc2626';
+          kindBorrowedBtn.style.color = '#ffffff';
+          kindLentBtn.style.color = 'var(--text-muted)';
+          submitLendBtn.textContent = 'Add Borrowed';
+          submitLendBtn.style.backgroundColor = '#dc2626';
+        } else {
+          kindBorrowedBtn.style.backgroundColor = '';
+          kindBorrowedBtn.style.color = 'var(--text-muted)';
+          kindLentBtn.style.color = '';
+          submitLendBtn.textContent = 'Add Lending';
+          submitLendBtn.style.backgroundColor = '';
+        }
+      }
+
+      kindLentBtn.addEventListener('click', () => setLendKind('lent'));
+      kindBorrowedBtn.addEventListener('click', () => setLendKind('borrowed'));
+      togglePeopleBtn.addEventListener('click', () => {
+        state.peopleSummaryExpanded = !state.peopleSummaryExpanded;
+        renderPeopleSummary();
+      });
 
       expenseForm.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -2461,6 +2956,28 @@ function doPost(e) {
                 }
               });
               saveToStorage(CUSTOM_CATS_KEY, state.customCategories);
+            }
+            if (Array.isArray(parsed.lending)) {
+              const existingLoanIds = new Set(state.lending.map((l) => String(l.id)));
+              parsed.lending.forEach((l) => {
+                if (l && l.person && Number.isFinite(Number(l.amount))) {
+                  const lid = String(l.id || ('loan_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)));
+                  if (!existingLoanIds.has(lid)) {
+                    existingLoanIds.add(lid);
+                    state.lending.push({
+                      id: lid,
+                      person: String(l.person),
+                      amount: Number(l.amount),
+                      date: String(l.date || todayISO()),
+                      note: String(l.note || ''),
+                      repaid: Boolean(l.repaid),
+                      createdAt: Number(l.createdAt) || Date.now(),
+                      kind: l.kind === 'borrowed' ? 'borrowed' : 'lent'
+                    });
+                  }
+                }
+              });
+              saveToStorage(LENDING_KEY, state.lending);
             }
             saveToStorage(STORAGE_KEY, state.expenses);
             render();
