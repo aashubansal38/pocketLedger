@@ -276,6 +276,117 @@
       transition: width 0.25s ease;
     }
 
+    /* Daily Spending Calendar */
+    .cal-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      margin-bottom: 4px;
+      text-align: center;
+      font-size: 0.6875rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+
+    .cal-cell {
+      min-height: 48px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      padding: 4px 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .cal-cell.empty {
+      border-color: transparent;
+      background: transparent;
+      cursor: default;
+    }
+
+    .cal-cell.has-spend {
+      background: #f0fdfa;
+      border-color: #99f6e4;
+    }
+
+    .cal-cell.today {
+      border-color: var(--primary);
+      box-shadow: inset 0 0 0 1px var(--primary);
+    }
+
+    .cal-cell.selected {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .cal-day-num {
+      font-size: 0.75rem;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+
+    .cal-day-amt {
+      font-size: 0.625rem;
+      font-weight: 700;
+      color: var(--primary-text);
+      line-height: 1.1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .cal-cell.selected .cal-day-amt {
+      color: #ccfbf1;
+    }
+
+    .cal-selected-bar {
+      margin-top: 10px;
+      padding: 9px 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.8125rem;
+    }
+
+    .collapse-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: transparent;
+      border: none;
+      padding: 0;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    .collapse-chevron {
+      display: inline-block;
+      transition: transform 0.2s ease;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .collapse-chevron.collapsed {
+      transform: rotate(-90deg);
+    }
+
     /* Yearly 12-month chart */
     .year-bars {
       display: grid;
@@ -956,6 +1067,14 @@
             <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
           </svg>
         </button>
+        <button id="clearAllBtn" class="btn-icon-header" type="button" aria-label="Clear all transactions" title="Clear All">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+            <path d="M10 11v6"/>
+            <path d="M14 11v6"/>
+          </svg>
+        </button>
       </div>
     </div>
   </header>
@@ -1029,6 +1148,22 @@
       <div id="categoryBreakdown" class="breakdown-list"></div>
     </section>
 
+    <!-- Daily Spending Calendar -->
+    <section class="card" aria-label="Daily spending calendar">
+      <div class="card-title">
+        <span>Spending Calendar</span>
+        <span id="calMonthBadge" style="font-size:0.78rem; font-weight:600; color:var(--text-muted);"></span>
+      </div>
+      <div class="cal-weekdays" aria-hidden="true">
+        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+      </div>
+      <div id="calGrid" class="cal-grid"></div>
+      <div id="calSelectedBar" class="cal-selected-bar" style="display:none;">
+        <span id="calSelectedText"></span>
+        <button id="calClearDayBtn" class="btn-secondary" type="button" style="padding:4px 9px; font-size:0.75rem;">Show All</button>
+      </div>
+    </section>
+
     <!-- Yearly Summary -->
     <section class="card" aria-label="Calendar year spending">
       <div class="month-bar">
@@ -1066,13 +1201,18 @@
 
     <!-- Expense History -->
     <section class="card" aria-label="Expense history">
-      <div class="card-title">
-        <span>Transactions</span>
-        <button id="clearAllBtn" class="btn-danger-outline" type="button" style="display:none;">Clear All</button>
+      <div class="card-title" id="txCardHeader" style="margin-bottom: 12px;">
+        <button id="toggleTxBtn" class="collapse-toggle" type="button" aria-expanded="true" aria-controls="txBody">
+          <span id="txChevron" class="collapse-chevron">&#9662;</span>
+          <span id="txTitleText">Transactions</span>
+        </button>
+
       </div>
 
-      <div id="filterScroll" class="filter-scroll"></div>
-      <div id="expenseList" class="expense-list"></div>
+      <div id="txBody">
+        <div id="filterScroll" class="filter-scroll"></div>
+        <div id="expenseList" class="expense-list"></div>
+      </div>
     </section>
   </main>
 
@@ -1085,8 +1225,13 @@
   <!-- Clear All Confirmation Modal -->
   <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-card">
-      <h3 id="modalTitle">Clear all expenses?</h3>
-      <p>This removes all saved expenses from this device. Export a CSV first if you want a backup.</p>
+      <h3 id="modalTitle">Clear all transactions?</h3>
+      <p>This removes all saved transactions from this device and your synced Google Sheet. Enter passcode to confirm.</p>
+      <div class="field" style="margin-bottom:12px;">
+        <label for="clearPasscodeInput">Passcode</label>
+        <input id="clearPasscodeInput" class="input" type="password" inputmode="numeric" maxlength="12" placeholder="Enter passcode" />
+        <div id="clearPasscodeError" class="form-error" role="alert">Incorrect passcode.</div>
+      </div>
       <div class="modal-actions">
         <button id="cancelClearBtn" class="btn-secondary" type="button">Cancel</button>
         <button id="confirmClearBtn" class="btn-danger" type="button">Clear All</button>
@@ -1306,6 +1451,8 @@ function doPost(e) {
         filterCategory: 'All',
         viewYear: now.getFullYear(),
         viewMonth: now.getMonth(), // 0-indexed
+        selectedDay: null, // YYYY-MM-DD or null
+        txExpanded: true,
         summaryYear: now.getFullYear(),
         lastDeleted: null,
         newCatEmoji: EMOJI_CHOICES[0],
@@ -1360,6 +1507,16 @@ function doPost(e) {
       const yearlyBreakdownEl = document.getElementById('yearlyCategoryBreakdown');
       const filterScrollEl = document.getElementById('filterScroll');
       const expenseListEl = document.getElementById('expenseList');
+      const calMonthBadgeEl = document.getElementById('calMonthBadge');
+      const calGridEl = document.getElementById('calGrid');
+      const calSelectedBarEl = document.getElementById('calSelectedBar');
+      const calSelectedTextEl = document.getElementById('calSelectedText');
+      const calClearDayBtn = document.getElementById('calClearDayBtn');
+      const txCardHeaderEl = document.getElementById('txCardHeader');
+      const toggleTxBtn = document.getElementById('toggleTxBtn');
+      const txChevronEl = document.getElementById('txChevron');
+      const txTitleTextEl = document.getElementById('txTitleText');
+      const txBodyEl = document.getElementById('txBody');
       const clearAllBtn = document.getElementById('clearAllBtn');
       const toastEl = document.getElementById('toast');
       const toastMsgEl = document.getElementById('toastMsg');
@@ -1367,6 +1524,8 @@ function doPost(e) {
       const confirmModal = document.getElementById('confirmModal');
       const cancelClearBtn = document.getElementById('cancelClearBtn');
       const confirmClearBtn = document.getElementById('confirmClearBtn');
+      const clearPasscodeInput = document.getElementById('clearPasscodeInput');
+      const clearPasscodeError = document.getElementById('clearPasscodeError');
       const headerStatusEl = document.getElementById('headerStatus');
       const syncModalBtn = document.getElementById('syncModalBtn');
       const backupModal = document.getElementById('backupModal');
@@ -1393,6 +1552,14 @@ function doPost(e) {
       appsScriptCodeEl.textContent = APPS_SCRIPT_TEMPLATE;
 
       let toastTimer = null;
+
+      function formatCompactMoney(amount) {
+        const cfg = CURRENCIES[state.currency] || CURRENCIES.INR;
+        const num = Number(amount) || 0;
+        if (num >= 100000) return cfg.symbol + (num / 100000).toFixed(1).replace(/\.0$/, '') + 'L';
+        if (num >= 1000) return cfg.symbol + (num / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+        return cfg.symbol + Math.round(num);
+      }
 
       function formatMoney(amount) {
         const cfg = CURRENCIES[state.currency] || CURRENCIES.INR;
@@ -1605,6 +1772,78 @@ function doPost(e) {
           });
       }
 
+      function renderCalendar(monthExpenses) {
+        const yr = state.viewYear;
+        const mo = state.viewMonth;
+        const monthDate = new Date(yr, mo, 1);
+        calMonthBadgeEl.textContent = monthDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+
+        const firstWeekday = monthDate.getDay(); // 0=Sun..6=Sat
+        const daysInMonth = new Date(yr, mo + 1, 0).getDate();
+        const today = todayISO();
+
+        const daySpend = {};
+        const dayIncome = {};
+        monthExpenses.forEach((item) => {
+          if (getEntryType(item) === 'income') {
+            dayIncome[item.date] = (dayIncome[item.date] || 0) + (Number(item.amount) || 0);
+          } else {
+            daySpend[item.date] = (daySpend[item.date] || 0) + (Number(item.amount) || 0);
+          }
+        });
+
+        calGridEl.innerHTML = '';
+        for (let i = 0; i < firstWeekday; i++) {
+          const blank = document.createElement('div');
+          blank.className = 'cal-cell empty';
+          calGridEl.appendChild(blank);
+        }
+
+        for (let d = 1; d <= daysInMonth; d++) {
+          const iso = `${yr}-${String(mo + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          const spent = daySpend[iso] || 0;
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          let cls = 'cal-cell';
+          if (spent > 0) cls += ' has-spend';
+          if (iso === today) cls += ' today';
+          if (state.selectedDay === iso) cls += ' selected';
+          cell.className = cls;
+          cell.setAttribute('aria-label', `${formatDisplayDate(iso)}: Spent ${formatMoney(spent)}`);
+
+          const dayNum = document.createElement('span');
+          dayNum.className = 'cal-day-num';
+          dayNum.textContent = String(d);
+
+          const amtSpan = document.createElement('span');
+          amtSpan.className = 'cal-day-amt';
+          amtSpan.textContent = spent > 0 ? formatCompactMoney(spent) : '—';
+          if (spent <= 0) amtSpan.style.opacity = '0.35';
+
+          cell.appendChild(dayNum);
+          cell.appendChild(amtSpan);
+
+          cell.addEventListener('click', () => {
+            state.selectedDay = state.selectedDay === iso ? null : iso;
+            if (state.selectedDay && !state.txExpanded) {
+              state.txExpanded = true;
+            }
+            render();
+          });
+
+          calGridEl.appendChild(cell);
+        }
+
+        if (state.selectedDay && state.selectedDay.startsWith(`${yr}-${String(mo + 1).padStart(2, '0')}`)) {
+          const s = daySpend[state.selectedDay] || 0;
+          const inc = dayIncome[state.selectedDay] || 0;
+          calSelectedTextEl.textContent = `${formatDisplayDate(state.selectedDay)}: Spent ${formatMoney(s)}` + (inc > 0 ? ` • Income ${formatMoney(inc)}` : '');
+          calSelectedBarEl.style.display = 'flex';
+        } else {
+          calSelectedBarEl.style.display = 'none';
+        }
+      }
+
       function renderYearlySummary() {
         const yr = state.summaryYear;
         yearLabelEl.textContent = `Year ${yr}`;
@@ -1712,14 +1951,25 @@ function doPost(e) {
       }
 
       function renderExpenseList(monthExpenses) {
-        clearAllBtn.style.display = state.expenses.length > 0 ? 'inline-block' : 'none';
+        clearAllBtn.style.opacity = state.expenses.length > 0 ? '1' : '0.55';
+
+        const dayFiltered =
+          state.selectedDay
+            ? monthExpenses.filter((item) => item.date === state.selectedDay)
+            : monthExpenses;
 
         const visible =
           state.filterCategory === 'All'
-            ? monthExpenses
+            ? dayFiltered
             : state.filterCategory === '__income__'
-              ? monthExpenses.filter((item) => getEntryType(item) === 'income')
-              : monthExpenses.filter((item) => item.category === state.filterCategory && getEntryType(item) === 'expense');
+              ? dayFiltered.filter((item) => getEntryType(item) === 'income')
+              : dayFiltered.filter((item) => item.category === state.filterCategory && getEntryType(item) === 'expense');
+
+        txTitleTextEl.textContent = `Transactions (${visible.length})`;
+        txBodyEl.style.display = state.txExpanded ? 'block' : 'none';
+        txChevronEl.classList.toggle('collapsed', !state.txExpanded);
+        toggleTxBtn.setAttribute('aria-expanded', state.txExpanded ? 'true' : 'false');
+        txCardHeaderEl.style.marginBottom = state.txExpanded ? '12px' : '0';
 
         expenseListEl.innerHTML = '';
 
@@ -1797,6 +2047,7 @@ function doPost(e) {
         renderFilterChips();
         const monthExpenses = getMonthExpenses();
         renderSummary(monthExpenses);
+        renderCalendar(monthExpenses);
         renderYearlySummary();
         renderExpenseList(monthExpenses);
       }
@@ -2042,6 +2293,7 @@ function doPost(e) {
           state.viewMonth = 11;
           state.viewYear -= 1;
         }
+        state.selectedDay = null;
         render();
       });
 
@@ -2051,6 +2303,17 @@ function doPost(e) {
           state.viewMonth = 0;
           state.viewYear += 1;
         }
+        state.selectedDay = null;
+        render();
+      });
+
+      calClearDayBtn.addEventListener('click', () => {
+        state.selectedDay = null;
+        render();
+      });
+
+      toggleTxBtn.addEventListener('click', () => {
+        state.txExpanded = !state.txExpanded;
         render();
       });
 
@@ -2068,7 +2331,14 @@ function doPost(e) {
       exportCsvBtn.addEventListener('click', exportCSV);
 
       clearAllBtn.addEventListener('click', () => {
+        if (state.expenses.length === 0) {
+          showToast('No transactions to clear');
+          return;
+        }
+        clearPasscodeInput.value = '';
+        clearPasscodeError.style.display = 'none';
         confirmModal.classList.add('open');
+        setTimeout(() => clearPasscodeInput.focus(), 50);
       });
 
       cancelClearBtn.addEventListener('click', () => {
@@ -2076,12 +2346,18 @@ function doPost(e) {
       });
 
       confirmClearBtn.addEventListener('click', () => {
+        if (clearPasscodeInput.value.trim() !== '1105') {
+          clearPasscodeError.style.display = 'block';
+          clearPasscodeInput.focus();
+          return;
+        }
+        clearPasscodeError.style.display = 'none';
         state.expenses = [];
         saveToStorage(STORAGE_KEY, state.expenses);
         confirmModal.classList.remove('open');
         render();
         pushToCloud({ action: 'clear_all' });
-        showToast('All expenses cleared');
+        showToast('All transactions cleared');
       });
 
       confirmModal.addEventListener('click', (e) => {
