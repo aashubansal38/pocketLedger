@@ -1352,7 +1352,17 @@
         <div id="lendFormError" class="form-error" role="alert">Enter a person name and amount greater than 0.</div>
       </form>
 
-      <div id="lendingList" class="expense-list"></div>
+      <div class="people-summary-box" style="margin-top:0; padding-top:10px;">
+        <div class="people-summary-header">
+          <button id="toggleLendingListBtn" class="collapse-toggle" type="button" aria-expanded="false" aria-controls="lendingListBody">
+            <span id="lendingListChevron" class="collapse-chevron collapsed">&#9662;</span>
+            <span id="lendingListTitleText">Lending &amp; Borrowing History (0)</span>
+          </button>
+        </div>
+        <div id="lendingListBody" style="display:none; margin-top:10px;">
+          <div id="lendingList" class="expense-list"></div>
+        </div>
+      </div>
 
       <div class="people-summary-box">
         <div class="people-summary-header">
@@ -1648,6 +1658,7 @@ function doPost(e) {
         txExpanded: false,
         lendKind: 'lent',
         peopleSummaryExpanded: false,
+        lendingListExpanded: false,
         summaryYear: now.getFullYear(),
         lastDeleted: null,
         newCatEmoji: EMOJI_CHOICES[0],
@@ -1758,6 +1769,10 @@ function doPost(e) {
       const lendNoteInput = document.getElementById('lendNoteInput');
       const lendFormError = document.getElementById('lendFormError');
       const lendingListEl = document.getElementById('lendingList');
+      const toggleLendingListBtn = document.getElementById('toggleLendingListBtn');
+      const lendingListChevronEl = document.getElementById('lendingListChevron');
+      const lendingListTitleTextEl = document.getElementById('lendingListTitleText');
+      const lendingListBodyEl = document.getElementById('lendingListBody');
       const exportJsonBtn = document.getElementById('exportJsonBtn');
       const importJsonBtn = document.getElementById('importJsonBtn');
       const importJsonInput = document.getElementById('importJsonInput');
@@ -2361,6 +2376,11 @@ function doPost(e) {
 
         renderPeopleSummary();
 
+        lendingListTitleTextEl.textContent = `Lending & Borrowing History (${state.lending.length})`;
+        lendingListBodyEl.style.display = state.lendingListExpanded ? 'block' : 'none';
+        lendingListChevronEl.classList.toggle('collapsed', !state.lendingListExpanded);
+        toggleLendingListBtn.setAttribute('aria-expanded', state.lendingListExpanded ? 'true' : 'false');
+
         lendingListEl.innerHTML = '';
         if (state.lending.length === 0) {
           const empty = document.createElement('div');
@@ -2719,6 +2739,11 @@ function doPost(e) {
 
       kindLentBtn.addEventListener('click', () => setLendKind('lent'));
       kindBorrowedBtn.addEventListener('click', () => setLendKind('borrowed'));
+      toggleLendingListBtn.addEventListener('click', () => {
+        state.lendingListExpanded = !state.lendingListExpanded;
+        renderLending();
+      });
+
       togglePeopleBtn.addEventListener('click', () => {
         state.peopleSummaryExpanded = !state.peopleSummaryExpanded;
         renderPeopleSummary();
