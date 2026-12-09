@@ -1727,6 +1727,7 @@ function doGet() {
       type: String(rows[i][7] || 'expense')
     });
   }
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
   var lendSheet = ss.getSheetByName('Lending');
   var lending = [];
   if (lendSheet) {
