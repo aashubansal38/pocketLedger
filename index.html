@@ -1175,12 +1175,6 @@
         </div>
       </div>
       <div class="header-actions">
-        <select id="currencySelect" class="currency-select" aria-label="Select currency">
-          <option value="INR">₹ INR</option>
-          <option value="USD">$ USD</option>
-          <option value="EUR">€ EUR</option>
-          <option value="GBP">£ GBP</option>
-        </select>
         <button id="exportCsvBtn" class="btn-export" type="button">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -1521,7 +1515,7 @@
   <script>
     (function () {
       const STORAGE_KEY = 'pocketledger_expenses_v1';
-      const CURRENCY_KEY = 'pocketledger_currency_v1';
+
       const SYNC_URL_KEY = 'pocketledger_sync_url_v1';
       const DEFAULT_SYNC_URL = '';
       const CUSTOM_CATS_KEY = 'pocketledger_categories_v1';
@@ -1656,12 +1650,7 @@ function doPost(e) {
         { id: 'Other', label: 'Other', emoji: '📌', color: '#475569' }
       ];
 
-      const CURRENCIES = {
-        INR: { symbol: '₹', locale: 'en-IN' },
-        USD: { symbol: '$', locale: 'en-US' },
-        EUR: { symbol: '€', locale: 'de-DE' },
-        GBP: { symbol: '£', locale: 'en-GB' }
-      };
+
 
       const todayISO = () => {
         const d = new Date();
@@ -1691,7 +1680,7 @@ function doPost(e) {
       const now = new Date();
       let state = {
         expenses: loadFromStorage(STORAGE_KEY, []),
-        currency: loadFromStorage(CURRENCY_KEY, 'INR'),
+        currency: 'INR',
         syncUrl: loadFromStorage(SYNC_URL_KEY, DEFAULT_SYNC_URL) || DEFAULT_SYNC_URL,
         customCategories: loadFromStorage(CUSTOM_CATS_KEY, []),
         lending: loadFromStorage(LENDING_KEY, []),
@@ -1721,10 +1710,10 @@ function doPost(e) {
       const getAllCategories = () => DEFAULT_CATEGORIES.concat(DEFAULT_INCOME_CATEGORIES, state.customCategories);
 
       if (!Array.isArray(state.expenses)) state.expenses = [];
-      if (!CURRENCIES[state.currency]) state.currency = 'INR';
+
 
       // DOM elements
-      const currencySelect = document.getElementById('currencySelect');
+
       const exportCsvBtn = document.getElementById('exportCsvBtn');
       const expenseForm = document.getElementById('expenseForm');
       const amountInput = document.getElementById('amountInput');
@@ -1838,23 +1827,21 @@ function doPost(e) {
       let toastTimer = null;
 
       function formatCompactMoney(amount) {
-        const cfg = CURRENCIES[state.currency] || CURRENCIES.INR;
         const num = Number(amount) || 0;
-        if (num >= 100000) return cfg.symbol + (num / 100000).toFixed(1).replace(/\.0$/, '') + 'L';
-        if (num >= 1000) return cfg.symbol + (num / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
-        return cfg.symbol + Math.round(num);
+        if (num >= 100000) return '₹' + (num / 100000).toFixed(1).replace(/\.0$/, '') + 'L';
+        if (num >= 1000) return '₹' + (num / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+        return '₹' + Math.round(num);
       }
 
       function formatMoney(amount) {
-        const cfg = CURRENCIES[state.currency] || CURRENCIES.INR;
         const num = Number(amount) || 0;
         try {
-          return cfg.symbol + num.toLocaleString(cfg.locale, {
+          return '₹' + num.toLocaleString('en-IN', {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2
           });
         } catch (e) {
-          return cfg.symbol + num.toFixed(2);
+          return '₹' + num.toFixed(2);
         }
       }
 
@@ -2576,7 +2563,7 @@ function doPost(e) {
       }
 
       function render() {
-        currencySelect.value = state.currency;
+
         renderCategoryPills();
         renderFilterChips();
         const monthExpenses = getMonthExpenses();
@@ -2936,11 +2923,7 @@ function doPost(e) {
         showToast(state.txType === 'income' ? 'Income added' : 'Expense added');
       });
 
-      currencySelect.addEventListener('change', () => {
-        state.currency = currencySelect.value;
-        saveToStorage(CURRENCY_KEY, state.currency);
-        render();
-      });
+
 
       prevYearBtn.addEventListener('click', () => {
         state.summaryYear -= 1;
@@ -3108,10 +3091,7 @@ function doPost(e) {
                 }
               }
             });
-            if (parsed.currency && CURRENCIES[parsed.currency]) {
-              state.currency = parsed.currency;
-              saveToStorage(CURRENCY_KEY, state.currency);
-            }
+
             if (Array.isArray(parsed.customCategories)) {
               const existingCatIds = new Set(getAllCategories().map((c) => c.id.toLowerCase()));
               parsed.customCategories.forEach((c) => {
