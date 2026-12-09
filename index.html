@@ -2770,10 +2770,20 @@ function doPost(e) {
         }
         try {
           updateSyncStatusUI('Syncing...');
-          const res = await fetch(state.syncUrl);
-          if (!res.ok) throw new Error('Sync failed');
-          const data = await res.json();
-          if (!data || !Array.isArray(data.expenses)) throw new Error('Invalid response');
+          const bustUrl = state.syncUrl + (state.syncUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
+          const res = await fetch(bustUrl, { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const rawText = await res.text();
+          if (rawText.trim().startsWith('<')) {
+            throw new Error('Apps Script returned HTML (check "Anyone" access)');
+          }
+          let data;
+          try {
+            data = JSON.parse(rawText);
+          } catch (parseErr) {
+            throw new Error('Invalid JSON from Apps Script');
+          }
+          if (!data || !Array.isArray(data.expenses)) throw new Error('Invalid response shape');
 
           const normalizeDate = (val) => {
             const s = String(val || '');
@@ -2843,8 +2853,10 @@ function doPost(e) {
           updateSyncStatusUI('Synced with Google Sheets');
           if (showFeedback) showToast('Synced with Google Sheets');
         } catch (err) {
-          updateSyncStatusUI('Sync unavailable (offline)');
-          if (showFeedback) showToast('Could not reach Google Sheets');
+          const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+          const errMsg = isOffline ? 'Sync unavailable (offline)' : `Sync error: ${err && err.message ? err.message : 'Network/CORS blocked'}`;
+          updateSyncStatusUI(errMsg);
+          if (showFeedback) showToast(errMsg);
         }
       }
 
