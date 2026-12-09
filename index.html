@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>PocketLedger — Simple Expense Tracker</title>
+  <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f766e'/%3E%3Cpath d='M20 22h24M20 32h18M20 42h12' stroke='%23ffffff' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='44' cy='40' r='8' fill='%2334d399'/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -441,6 +442,22 @@
     .person-net.you-owe {
       color: #dc2626;
       font-weight: 700;
+    }
+
+    .btn-settle {
+      border: 1px solid #99f6e4;
+      background: #f0fdfa;
+      color: var(--primary-text);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-settle:hover {
+      background: var(--primary-soft);
     }
 
     .person-net.settled {
@@ -1472,6 +1489,35 @@
     </div>
   </div>
 
+  <!-- Settle Up Modal -->
+  <div id="settleModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settleModalTitle">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h3 id="settleModalTitle">Settle Up</h3>
+        <button id="closeSettleModalBtn" class="btn-close-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <p id="settleModalSub" style="margin:0 0 12px; font-size:0.85rem; color:var(--text-muted);"></p>
+      <form id="settleForm" novalidate>
+        <div class="form-row">
+          <div class="field">
+            <label for="settleAmountInput">Amount</label>
+            <input id="settleAmountInput" class="input amount-input" type="number" step="0.01" min="0.01" inputmode="decimal" required />
+          </div>
+          <div class="field">
+            <label for="settleDateInput">Date</label>
+            <input id="settleDateInput" class="input" type="date" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="settleNoteInput">Note (optional)</label>
+          <input id="settleNoteInput" class="input" type="text" maxlength="50" placeholder="e.g., UPI returned, Cash settled" />
+        </div>
+        <div id="settleFormError" class="form-error" role="alert" style="margin-bottom:10px;">Please enter an amount greater than 0.</div>
+        <button class="btn-submit" type="submit">Record Settlement</button>
+      </form>
+    </div>
+  </div>
+
   <script>
     (function () {
       const STORAGE_KEY = 'pocketledger_expenses_v1';
@@ -1763,6 +1809,16 @@ function doPost(e) {
       const peopleTitleTextEl = document.getElementById('peopleTitleText');
       const peopleSummaryBodyEl = document.getElementById('peopleSummaryBody');
       const peopleSummaryListEl = document.getElementById('peopleSummaryList');
+      const settleModal = document.getElementById('settleModal');
+      const closeSettleModalBtn = document.getElementById('closeSettleModalBtn');
+      const settleModalTitleEl = document.getElementById('settleModalTitle');
+      const settleModalSubEl = document.getElementById('settleModalSub');
+      const settleForm = document.getElementById('settleForm');
+      const settleAmountInput = document.getElementById('settleAmountInput');
+      const settleDateInput = document.getElementById('settleDateInput');
+      const settleNoteInput = document.getElementById('settleNoteInput');
+      const settleFormError = document.getElementById('settleFormError');
+      let settleTarget = null;
       const lendPersonInput = document.getElementById('lendPersonInput');
       const lendAmountInput = document.getElementById('lendAmountInput');
       const lendDateInput = document.getElementById('lendDateInput');
@@ -2269,9 +2325,13 @@ function doPost(e) {
         });
       }
 
-      const getLoanKind = (loan) => (loan && loan.kind === 'borrowed' ? 'borrowed' : 'lent');
+      const getLoanKind = (loan) => {
+        const k = loan && loan.kind;
+        if (k === 'borrowed' || k === 'settled_received' || k === 'settled_paid') return k;
+        return 'lent';
+      };
 
-      function renderPeopleSummary() {
+      function getPeopleGroups() {
         const groups = new Map();
         state.lending.forEach((loan) => {
           const rawName = (loan.person || '').trim();
@@ -2280,10 +2340,11 @@ function doPost(e) {
           if (!groups.has(key)) {
             groups.set(key, {
               name: rawName,
-              pendingLent: 0,
-              pendingBorrowed: 0,
+              net: 0,
               totalLent: 0,
               totalBorrowed: 0,
+              totalReturned: 0,
+              totalPaid: 0,
               count: 0
             });
           }
@@ -2291,28 +2352,57 @@ function doPost(e) {
           const amt = Number(loan.amount) || 0;
           const kind = getLoanKind(loan);
           g.count += 1;
-          if (kind === 'borrowed') {
-            g.totalBorrowed += amt;
-            if (!loan.repaid) g.pendingBorrowed += amt;
-          } else {
+          if (loan.repaid) {
+            // Backwards compatibility for previously marked-repaid entries
+            if (kind === 'lent') g.totalLent += amt;
+            if (kind === 'borrowed') g.totalBorrowed += amt;
+            return;
+          }
+          if (kind === 'lent') {
             g.totalLent += amt;
-            if (!loan.repaid) g.pendingLent += amt;
+            g.net += amt;
+          } else if (kind === 'borrowed') {
+            g.totalBorrowed += amt;
+            g.net -= amt;
+          } else if (kind === 'settled_received') {
+            g.totalReturned += amt;
+            g.net -= amt;
+          } else if (kind === 'settled_paid') {
+            g.totalPaid += amt;
+            g.net += amt;
           }
         });
+        return Array.from(groups.values());
+      }
 
-        const people = Array.from(groups.values()).sort((a, b) => {
-          const netA = Math.abs(a.pendingLent - a.pendingBorrowed);
-          const netB = Math.abs(b.pendingLent - b.pendingBorrowed);
-          return netB - netA || a.name.localeCompare(b.name);
+      function openSettleModal(personGroup) {
+        settleTarget = personGroup;
+        const net = personGroup.net;
+        const isOwedToYou = net > 0;
+        settleModalTitleEl.textContent = `Settle Up • ${personGroup.name}`;
+        settleModalSubEl.textContent = isOwedToYou
+          ? `${personGroup.name} owes you ${formatMoney(net)}. Enter how much they returned:`
+          : `You owe ${personGroup.name} ${formatMoney(Math.abs(net))}. Enter how much you paid back:`;
+        settleAmountInput.value = Math.abs(net).toFixed(2);
+        settleDateInput.value = todayISO();
+        settleNoteInput.value = '';
+        settleFormError.style.display = 'none';
+        settleModal.classList.add('open');
+        setTimeout(() => settleAmountInput.focus(), 50);
+      }
+
+      function renderPeopleSummary(people) {
+        const sorted = [...people].sort((a, b) => {
+          return Math.abs(b.net) - Math.abs(a.net) || a.name.localeCompare(b.name);
         });
 
-        peopleTitleTextEl.textContent = `People Summary (${people.length})`;
+        peopleTitleTextEl.textContent = `People Summary (${sorted.length})`;
         peopleSummaryBodyEl.style.display = state.peopleSummaryExpanded ? 'block' : 'none';
         peopleChevronEl.classList.toggle('collapsed', !state.peopleSummaryExpanded);
         togglePeopleBtn.setAttribute('aria-expanded', state.peopleSummaryExpanded ? 'true' : 'false');
 
         peopleSummaryListEl.innerHTML = '';
-        if (people.length === 0) {
+        if (sorted.length === 0) {
           const empty = document.createElement('div');
           empty.className = 'empty-state';
           empty.style.padding = '10px';
@@ -2321,8 +2411,8 @@ function doPost(e) {
           return;
         }
 
-        people.forEach((p) => {
-          const net = p.pendingLent - p.pendingBorrowed;
+        sorted.forEach((p) => {
+          const net = Math.round(p.net * 100) / 100;
           const row = document.createElement('div');
           row.className = 'person-row';
 
@@ -2337,22 +2427,36 @@ function doPost(e) {
           const parts = [];
           if (p.totalLent > 0) parts.push(`Lent ${formatMoney(p.totalLent)}`);
           if (p.totalBorrowed > 0) parts.push(`Borrowed ${formatMoney(p.totalBorrowed)}`);
-          parts.push(`${p.count} ${p.count === 1 ? 'entry' : 'entries'}`);
+          if (p.totalReturned > 0) parts.push(`Returned ${formatMoney(p.totalReturned)}`);
+          if (p.totalPaid > 0) parts.push(`Paid ${formatMoney(p.totalPaid)}`);
           subEl.textContent = parts.join(' • ');
 
           left.appendChild(nameEl);
           left.appendChild(subEl);
 
           const right = document.createElement('div');
-          right.className = 'person-net ' + (net > 0 ? 'owe-you' : net < 0 ? 'you-owe' : 'settled');
-          right.style.textAlign = 'right';
-          right.style.fontSize = '0.875rem';
+          right.className = 'expense-right';
+
+          const netEl = document.createElement('div');
+          netEl.className = 'person-net ' + (net > 0 ? 'owe-you' : net < 0 ? 'you-owe' : 'settled');
+          netEl.style.textAlign = 'right';
+          netEl.style.fontSize = '0.82rem';
           if (net > 0) {
-            right.textContent = `Owes you ${formatMoney(net)}`;
+            netEl.textContent = `Owes ${formatMoney(net)}`;
           } else if (net < 0) {
-            right.textContent = `You owe ${formatMoney(Math.abs(net))}`;
+            netEl.textContent = `Owe ${formatMoney(Math.abs(net))}`;
           } else {
-            right.textContent = 'Settled';
+            netEl.textContent = 'Settled';
+          }
+          right.appendChild(netEl);
+
+          if (Math.abs(net) >= 0.01) {
+            const settleBtn = document.createElement('button');
+            settleBtn.type = 'button';
+            settleBtn.className = 'btn-settle';
+            settleBtn.textContent = 'Settle Up';
+            settleBtn.addEventListener('click', () => openSettleModal(p));
+            right.appendChild(settleBtn);
           }
 
           row.appendChild(left);
@@ -2362,19 +2466,20 @@ function doPost(e) {
       }
 
       function renderLending() {
-        const pendingLent = state.lending
-          .filter((l) => !l.repaid && getLoanKind(l) === 'lent')
-          .reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
-        const pendingBorrowed = state.lending
-          .filter((l) => !l.repaid && getLoanKind(l) === 'borrowed')
-          .reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
+        const people = getPeopleGroups();
+        const pendingLent = people
+          .filter((p) => p.net > 0)
+          .reduce((sum, p) => sum + p.net, 0);
+        const pendingBorrowed = people
+          .filter((p) => p.net < 0)
+          .reduce((sum, p) => sum + Math.abs(p.net), 0);
 
         lendingPendingBadgeEl.textContent = `Owed to you: ${formatMoney(pendingLent)}`;
         lendingPendingBadgeEl.classList.toggle('all-clear', pendingLent <= 0);
         borrowPendingBadgeEl.textContent = `You owe: ${formatMoney(pendingBorrowed)}`;
         borrowPendingBadgeEl.classList.toggle('all-clear', pendingBorrowed <= 0);
 
-        renderPeopleSummary();
+        renderPeopleSummary(people);
 
         lendingListTitleTextEl.textContent = `Lending & Borrowing History (${state.lending.length})`;
         lendingListBodyEl.style.display = state.lendingListExpanded ? 'block' : 'none';
@@ -2403,10 +2508,15 @@ function doPost(e) {
           const left = document.createElement('div');
           left.className = 'expense-left';
 
-          const isBorrowed = getLoanKind(loan) === 'borrowed';
+          const kind = getLoanKind(loan);
           const emoji = document.createElement('div');
           emoji.className = 'expense-emoji';
-          emoji.textContent = loan.repaid ? '✅' : (isBorrowed ? '↙️' : '↗️');
+          emoji.textContent =
+            kind === 'settled_received' || kind === 'settled_paid'
+              ? '🤝'
+              : kind === 'borrowed'
+                ? '↙️'
+                : '↗️';
 
           const info = document.createElement('div');
           info.className = 'expense-info';
@@ -2415,9 +2525,18 @@ function doPost(e) {
           titleEl.className = 'expense-note';
           titleEl.textContent = loan.person;
 
+          const kindLabel =
+            kind === 'settled_received'
+              ? 'Returned to you'
+              : kind === 'settled_paid'
+                ? 'Paid back'
+                : kind === 'borrowed'
+                  ? 'Borrowed'
+                  : 'Lent';
+
           const subEl = document.createElement('div');
           subEl.className = 'expense-sub';
-          subEl.textContent = (isBorrowed ? 'Borrowed' : 'Lent') + ` • ${formatDisplayDate(loan.date)}` + (loan.note ? ` • ${loan.note}` : '');
+          subEl.textContent = `${kindLabel} • ${formatDisplayDate(loan.date)}` + (loan.note ? ` • ${loan.note}` : '');
 
           info.appendChild(titleEl);
           info.appendChild(subEl);
@@ -2429,19 +2548,10 @@ function doPost(e) {
 
           const amtEl = document.createElement('div');
           amtEl.className = 'expense-amount';
+          if (kind === 'settled_received' || kind === 'settled_paid') {
+            amtEl.style.color = '#16a34a';
+          }
           amtEl.textContent = formatMoney(loan.amount);
-
-          const toggleBtn = document.createElement('button');
-          toggleBtn.type = 'button';
-          toggleBtn.className = 'btn-repaid' + (loan.repaid ? ' done' : '');
-          toggleBtn.textContent = loan.repaid ? 'Repaid' : 'Mark Repaid';
-          toggleBtn.addEventListener('click', () => {
-            loan.repaid = !loan.repaid;
-            saveToStorage(LENDING_KEY, state.lending);
-            renderLending();
-            pushToCloud({ action: 'lending_upsert', loan });
-            showToast(loan.repaid ? 'Marked as repaid' : 'Marked as pending');
-          });
 
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
@@ -2453,11 +2563,10 @@ function doPost(e) {
             saveToStorage(LENDING_KEY, state.lending);
             renderLending();
             pushToCloud({ action: 'lending_delete', id: loan.id });
-            showToast('Lending record deleted');
+            showToast('Record deleted');
           });
 
           right.appendChild(amtEl);
-          right.appendChild(toggleBtn);
           right.appendChild(delBtn);
 
           el.appendChild(left);
@@ -2556,7 +2665,7 @@ function doPost(e) {
                 l.date = normalizeDate(l.date);
                 l.amount = Number(l.amount) || 0;
                 l.repaid = Boolean(l.repaid);
-                l.kind = l.kind === 'borrowed' ? 'borrowed' : 'lent';
+                l.kind = ['borrowed', 'settled_received', 'settled_paid'].includes(l.kind) ? l.kind : 'lent';
                 loanMap.set(String(l.id), l);
               }
             });
@@ -2746,7 +2855,43 @@ function doPost(e) {
 
       togglePeopleBtn.addEventListener('click', () => {
         state.peopleSummaryExpanded = !state.peopleSummaryExpanded;
-        renderPeopleSummary();
+        renderPeopleSummary(getPeopleGroups());
+      });
+
+      closeSettleModalBtn.addEventListener('click', () => settleModal.classList.remove('open'));
+      settleModal.addEventListener('click', (e) => {
+        if (e.target === settleModal) settleModal.classList.remove('open');
+      });
+
+      settleForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!settleTarget) return;
+        const amount = parseFloat(settleAmountInput.value);
+        if (!Number.isFinite(amount) || amount <= 0) {
+          settleFormError.style.display = 'block';
+          settleAmountInput.focus();
+          return;
+        }
+        settleFormError.style.display = 'none';
+
+        const settlement = {
+          id: 'loan_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          kind: settleTarget.net > 0 ? 'settled_received' : 'settled_paid',
+          person: settleTarget.name,
+          amount: Math.round(amount * 100) / 100,
+          date: settleDateInput.value || todayISO(),
+          note: settleNoteInput.value.trim(),
+          repaid: false,
+          createdAt: Date.now()
+        };
+
+        state.lending.unshift(settlement);
+        saveToStorage(LENDING_KEY, state.lending);
+        settleModal.classList.remove('open');
+        settleTarget = null;
+        renderLending();
+        pushToCloud({ action: 'lending_upsert', loan: settlement });
+        showToast('Settlement recorded');
       });
 
       expenseForm.addEventListener('submit', (e) => {
@@ -2997,7 +3142,7 @@ function doPost(e) {
                       note: String(l.note || ''),
                       repaid: Boolean(l.repaid),
                       createdAt: Number(l.createdAt) || Date.now(),
-                      kind: l.kind === 'borrowed' ? 'borrowed' : 'lent'
+                      kind: ['borrowed', 'settled_received', 'settled_paid'].includes(l.kind) ? l.kind : 'lent'
                     });
                   }
                 }
@@ -3068,6 +3213,12 @@ function doPost(e) {
       updateSyncStatusUI();
       render();
       if (state.syncUrl) syncWithCloud(false);
+
+      if ('serviceWorker' in navigator && location.protocol === 'https:') {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
     })();
   </script>
 </body>
