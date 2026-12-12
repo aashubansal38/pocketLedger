@@ -1252,6 +1252,70 @@
       color: #ffffff;
     }
 
+    .split-mode-toggle {
+      display: inline-flex;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+      margin-bottom: 8px;
+    }
+
+    .split-mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .split-mode-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .custom-split-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .custom-split-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 10px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+
+    .custom-split-input {
+      width: 110px;
+      padding: 6px 8px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      text-align: right;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .custom-split-status {
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-top: 6px;
+    }
+
     .trip-balance-row {
       display: flex;
       align-items: center;
@@ -1829,11 +1893,19 @@
             <select id="tripPaidBySelect" class="input"></select>
           </div>
           <div class="field">
-            <label style="display:flex; justify-content:space-between;">
+            <label style="display:flex; justify-content:space-between; align-items:center;">
               <span>Split Among (Who was involved)</span>
               <span id="tripSplitPerPersonEl" style="color:var(--primary-text); font-weight:700;"></span>
             </label>
+            <div class="split-mode-toggle" role="group" aria-label="Split mode">
+              <button id="splitModeEqualBtn" class="split-mode-btn active" type="button">Equal</button>
+              <button id="splitModeCustomBtn" class="split-mode-btn" type="button">Custom (₹)</button>
+            </div>
             <div id="tripInvolvedPills" class="involved-pills"></div>
+            <div id="tripCustomSplitBox" style="display:none;">
+              <div id="tripCustomSplitList" class="custom-split-list"></div>
+              <div id="tripCustomSplitStatus" class="custom-split-status"></div>
+            </div>
           </div>
           <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; font-weight:600; color:var(--text); margin:4px 0 10px; cursor:pointer;">
             <input id="tripSyncRegularCheck" type="checkbox" checked style="width:16px; height:16px; accent-color:var(--primary); cursor:pointer;" />
@@ -2281,6 +2353,8 @@ function doPost(e) {
         activeTab: 'expenses',
         activeTripId: null,
         tripInvolved: new Set(),
+        tripSplitMode: 'equal',
+        tripCustomShares: {},
         activeTripExpanded: true,
         tripExpListExpanded: false,
         txType: 'expense',
@@ -2486,6 +2560,11 @@ function doPost(e) {
       const tripExpDateInput = document.getElementById('tripExpDateInput');
       const tripPaidBySelect = document.getElementById('tripPaidBySelect');
       const tripInvolvedPills = document.getElementById('tripInvolvedPills');
+      const splitModeEqualBtn = document.getElementById('splitModeEqualBtn');
+      const splitModeCustomBtn = document.getElementById('splitModeCustomBtn');
+      const tripCustomSplitBox = document.getElementById('tripCustomSplitBox');
+      const tripCustomSplitList = document.getElementById('tripCustomSplitList');
+      const tripCustomSplitStatus = document.getElementById('tripCustomSplitStatus');
       const tripSplitPerPersonEl = document.getElementById('tripSplitPerPersonEl');
       const tripSyncRegularCheck = document.getElementById('tripSyncRegularCheck');
       const tripMySharePreview = document.getElementById('tripMySharePreview');
@@ -3465,6 +3544,10 @@ function doPost(e) {
             saveToStorage(MY_NAME_KEY, state.myName);
             if (!newTripMembers.length) newTripMembers = [state.myName];
             renderNewTripMemberChips();
+          } else if (getMyName()) {
+            if (Object.prototype.hasOwnProperty.call(data, 'myName')) {
+              await pushToCloud({ action: 'set_profile', myName: getMyName() });
+            }
           } else {
             openMyNameModal();
           }
@@ -3916,12 +3999,21 @@ function doPost(e) {
           if (paid[exp.paidBy] === undefined) paid[exp.paidBy] = 0;
           paid[exp.paidBy] += amt;
 
-          const inv = Array.isArray(exp.involved) && exp.involved.length > 0 ? exp.involved : (trip.members || []);
-          const each = amt / inv.length;
-          inv.forEach((p) => {
-            if (share[p] === undefined) share[p] = 0;
-            share[p] += each;
-          });
+          if (exp.customShares && typeof exp.customShares === 'object') {
+            Object.keys(exp.customShares).forEach((p) => {
+              const sAmt = Number(exp.customShares[p]) || 0;
+              if (sAmt <= 0) return;
+              if (share[p] === undefined) share[p] = 0;
+              share[p] += sAmt;
+            });
+          } else {
+            const inv = Array.isArray(exp.involved) && exp.involved.length > 0 ? exp.involved : (trip.members || []);
+            const each = amt / inv.length;
+            inv.forEach((p) => {
+              if (share[p] === undefined) share[p] = 0;
+              share[p] += each;
+            });
+          }
         });
 
         const net = {};
@@ -3962,14 +4054,68 @@ function doPost(e) {
         });
       }
 
+      function getMyMemberName(list) {
+        const me = getMyName().toLowerCase();
+        return Array.from(list || []).find((m) => {
+          const low = String(m || '').trim().toLowerCase();
+          return (me && low === me) || low === 'you';
+        }) || null;
+      }
+
+      function getCustomSplitTotal() {
+        let sum = 0;
+        state.tripInvolved.forEach((m) => {
+          const v = parseFloat(state.tripCustomShares[m]);
+          if (Number.isFinite(v) && v > 0) sum += v;
+        });
+        return Math.round(sum * 100) / 100;
+      }
+
       function updateSplitPerPersonLabel() {
         const amt = parseFloat(tripExpAmtInput.value);
         const cnt = state.tripInvolved.size;
-        const youIn = isYouIncluded(state.tripInvolved);
+        const myMember = getMyMemberName(state.tripInvolved);
+
+        if (state.tripSplitMode === 'custom') {
+          const assigned = getCustomSplitTotal();
+          tripSplitPerPersonEl.textContent = 'Custom split';
+          if (Number.isFinite(amt) && amt > 0) {
+            const diff = Math.round((amt - assigned) * 100) / 100;
+            if (Math.abs(diff) <= 0.02) {
+              tripCustomSplitStatus.textContent = `Matches total ${formatMoney(amt)} ✓`;
+              tripCustomSplitStatus.style.color = '#15803d';
+            } else if (diff > 0) {
+              tripCustomSplitStatus.textContent = `Assigned ${formatMoney(assigned)} / ${formatMoney(amt)} (${formatMoney(diff)} left)`;
+              tripCustomSplitStatus.style.color = '#b45309';
+            } else {
+              tripCustomSplitStatus.textContent = `Assigned ${formatMoney(assigned)} / ${formatMoney(amt)} (Over by ${formatMoney(-diff)})`;
+              tripCustomSplitStatus.style.color = '#dc2626';
+            }
+          } else {
+            tripCustomSplitStatus.textContent = `Assigned ${formatMoney(assigned)}`;
+            tripCustomSplitStatus.style.color = 'var(--text-muted)';
+          }
+
+          if (myMember) {
+            const myCustom = Math.round((parseFloat(state.tripCustomShares[myMember]) || 0) * 100) / 100;
+            if (myCustom > 0) {
+              tripMySharePreview.textContent = tripSyncRegularCheck.checked ? `+${formatMoney(myCustom)}` : 'Off';
+              tripMySharePreview.style.color = tripSyncRegularCheck.checked ? 'var(--primary-text)' : 'var(--text-muted)';
+            } else {
+              tripMySharePreview.textContent = 'Your share is ₹0';
+              tripMySharePreview.style.color = 'var(--text-muted)';
+            }
+          } else {
+            tripMySharePreview.textContent = 'You not included';
+            tripMySharePreview.style.color = 'var(--text-muted)';
+          }
+          return;
+        }
+
         if (Number.isFinite(amt) && amt > 0 && cnt > 0) {
           const perPerson = Math.round((amt / cnt) * 100) / 100;
           tripSplitPerPersonEl.textContent = `${formatMoney(perPerson)} / person (${cnt})`;
-          if (youIn) {
+          if (myMember) {
             tripMySharePreview.textContent = tripSyncRegularCheck.checked ? `+${formatMoney(perPerson)}` : 'Off';
             tripMySharePreview.style.color = tripSyncRegularCheck.checked ? 'var(--primary-text)' : 'var(--text-muted)';
           } else {
@@ -3978,10 +4124,73 @@ function doPost(e) {
           }
         } else {
           tripSplitPerPersonEl.textContent = cnt > 0 ? `${cnt} selected` : 'Select people';
-          tripMySharePreview.textContent = youIn ? '' : 'You not included';
+          tripMySharePreview.textContent = myMember ? '' : 'You not included';
           tripMySharePreview.style.color = 'var(--text-muted)';
         }
       }
+
+      function renderCustomSplitInputs() {
+        const isCustom = state.tripSplitMode === 'custom';
+        splitModeEqualBtn.classList.toggle('active', !isCustom);
+        splitModeCustomBtn.classList.toggle('active', isCustom);
+        tripCustomSplitBox.style.display = isCustom ? 'block' : 'none';
+        if (!isCustom) return;
+
+        tripCustomSplitList.innerHTML = '';
+        const selected = Array.from(state.tripInvolved);
+        if (selected.length === 0) {
+          const empty = document.createElement('div');
+          empty.style.cssText = 'font-size:0.8rem; color:var(--text-muted); padding:4px 0;';
+          empty.textContent = 'Select at least 1 person above to enter custom amounts.';
+          tripCustomSplitList.appendChild(empty);
+          return;
+        }
+        selected.forEach((m) => {
+          const row = document.createElement('div');
+          row.className = 'custom-split-row';
+          const nameEl = document.createElement('span');
+          nameEl.textContent = m;
+          const inp = document.createElement('input');
+          inp.type = 'number';
+          inp.step = '0.01';
+          inp.min = '0';
+          inp.inputMode = 'decimal';
+          inp.className = 'custom-split-input';
+          inp.placeholder = '0.00';
+          inp.value = state.tripCustomShares[m] !== undefined ? state.tripCustomShares[m] : '';
+          inp.addEventListener('input', () => {
+            state.tripCustomShares[m] = inp.value;
+            renderCustomSplitInputs();
+        updateSplitPerPersonLabel();
+          });
+          row.appendChild(nameEl);
+          row.appendChild(inp);
+          tripCustomSplitList.appendChild(row);
+        });
+      }
+
+      splitModeEqualBtn.addEventListener('click', () => {
+        state.tripSplitMode = 'equal';
+        renderCustomSplitInputs();
+        updateSplitPerPersonLabel();
+      });
+
+      splitModeCustomBtn.addEventListener('click', () => {
+        state.tripSplitMode = 'custom';
+        const amt = parseFloat(tripExpAmtInput.value);
+        const cnt = state.tripInvolved.size;
+        if (Number.isFinite(amt) && amt > 0 && cnt > 0) {
+          const hasAny = Array.from(state.tripInvolved).some((m) => parseFloat(state.tripCustomShares[m]) > 0);
+          if (!hasAny) {
+            const each = (Math.round((amt / cnt) * 100) / 100).toFixed(2);
+            state.tripInvolved.forEach((m) => {
+              state.tripCustomShares[m] = each;
+            });
+          }
+        }
+        renderCustomSplitInputs();
+        updateSplitPerPersonLabel();
+      });
 
       tripSyncRegularCheck.addEventListener('change', updateSplitPerPersonLabel);
 
@@ -4100,13 +4309,13 @@ function doPost(e) {
               ];
               expsForPerson.forEach((e) => {
                 const inv = Array.isArray(e.involved) && e.involved.length > 0 ? e.involved : (active.members || []);
-                const yourShare = inv.includes(st.from) ? (Number(e.amount) / inv.length) : 0;
+                const yourShare = (e.customShares && typeof e.customShares === 'object') ? (Number(e.customShares[st.from]) || 0) : (inv.includes(st.from) ? (Number(e.amount) / inv.length) : 0);
                 lines.push(`• ${e.title} (${formatDisplayDate(e.date)}): ${formatMoney(e.amount)} | Paid by ${e.paidBy} | Your share: ${formatMoney(yourShare)}`);
               });
               lines.push('');
               const expPdfLines = expsForPerson.map((e) => {
                 const inv = Array.isArray(e.involved) && e.involved.length > 0 ? e.involved : (active.members || []);
-                const yourShare = inv.includes(st.from) ? (Number(e.amount) / inv.length) : 0;
+                const yourShare = (e.customShares && typeof e.customShares === 'object') ? (Number(e.customShares[st.from]) || 0) : (inv.includes(st.from) ? (Number(e.amount) / inv.length) : 0);
                 return `${e.title} (${formatDisplayDate(e.date)}): ${formatMoney(e.amount)} | Paid by ${e.paidBy} | Your share: ${formatMoney(yourShare)}`;
               });
               const pdfSections = [
@@ -4165,7 +4374,7 @@ function doPost(e) {
           const invText = Array.isArray(exp.involved) ? exp.involved.join(', ') : '';
           left.innerHTML = `
             <div class="expense-cat">${exp.isSettlement ? '🤝' : '🧾'} ${exp.title}</div>
-            <div class="expense-sub">${exp.isSettlement ? 'Settlement' : (exp.category || 'Expense')} • ${formatDisplayDate(exp.date)} • Paid by ${exp.paidBy}${invText ? ' • Split: ' + invText : ''}</div>
+            <div class="expense-sub">${exp.isSettlement ? 'Settlement' : (exp.category || 'Expense')} • ${formatDisplayDate(exp.date)} • Paid by ${exp.paidBy}${exp.customShares ? ' • Custom split' : (invText ? ' • Split: ' + invText : '')}</div>
           `;
           const right = document.createElement('div');
           right.className = 'expense-right';
@@ -4445,16 +4654,46 @@ function doPost(e) {
         const involved = [...state.tripInvolved];
 
         if (!title || !Number.isFinite(amount) || amount <= 0 || involved.length === 0) {
+          tripExpError.textContent = 'Enter expense name, amount > 0, and select at least 1 person.';
           tripExpError.style.display = 'block';
           return;
         }
-        tripExpError.style.display = 'none';
 
         const totalRounded = Math.round(amount * 100) / 100;
-        const youIncluded = isYouIncluded(involved);
+        let customShares = null;
+        let finalInvolved = involved;
+        if (state.tripSplitMode === 'custom') {
+          customShares = {};
+          let customSum = 0;
+          const activeMembers = [];
+          involved.forEach((m) => {
+            const v = Math.round((parseFloat(state.tripCustomShares[m]) || 0) * 100) / 100;
+            if (v > 0) {
+              customShares[m] = v;
+              customSum += v;
+              activeMembers.push(m);
+            }
+          });
+          customSum = Math.round(customSum * 100) / 100;
+          if (activeMembers.length === 0 || Math.abs(customSum - totalRounded) > 0.02) {
+            tripExpError.textContent = `Custom split amounts (${formatMoney(customSum)}) must add up to ${formatMoney(totalRounded)}.`;
+            tripExpError.style.display = 'block';
+            return;
+          }
+          finalInvolved = activeMembers;
+        }
+        tripExpError.style.display = 'none';
+
+        const myMember = getMyMemberName(finalInvolved);
+        let myShare = 0;
+        if (myMember) {
+          myShare = customShares
+            ? (Math.round((Number(customShares[myMember]) || 0) * 100) / 100)
+            : (Math.round((totalRounded / finalInvolved.length) * 100) / 100);
+        }
+
         let regularEntry = null;
-        if (tripSyncRegularCheck.checked && youIncluded) {
-          const myShare = Math.round((totalRounded / involved.length) * 100) / 100;
+        if (tripSyncRegularCheck.checked && myShare > 0) {
           regularEntry = {
             id: 'exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
             type: 'expense',
@@ -4476,7 +4715,8 @@ function doPost(e) {
           amount: totalRounded,
           date: dateVal,
           paidBy,
-          involved,
+          involved: finalInvolved,
+          customShares,
           isSettlement: false,
           linkedExpenseId: regularEntry ? regularEntry.id : null,
           createdAt: Date.now()
@@ -4484,6 +4724,8 @@ function doPost(e) {
         saveToStorage(TRIPS_KEY, state.trips);
         tripExpTitleInput.value = '';
         tripExpAmtInput.value = '';
+        state.tripCustomShares = {};
+        state.tripSplitMode = 'equal';
         setDateInput(tripExpDateInput, todayISO());
         renderTrips();
         pushToCloud({ action: 'trip_upsert', trip: active });
