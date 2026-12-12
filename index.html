@@ -1949,18 +1949,22 @@
     <button id="toastUndoBtn" class="toast-undo" type="button" style="display:none;">Undo</button>
   </div>
 
-  <!-- My Name Prompt Modal -->
+  <!-- Profile & Reset Passcode Setup Modal -->
   <div id="myNameModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="myNameModalTitle">
     <div class="modal-card">
-      <h3 id="myNameModalTitle">What's your name?</h3>
-      <p>Enter your name so PocketLedger can recognize you in Group Splits and save it to your Google Sheet.</p>
-      <div class="field" style="margin-bottom:12px;">
+      <h3 id="myNameModalTitle">Profile &amp; Reset Passcode</h3>
+      <p>Set your name for Group Splits and a passcode to protect data resets. Both are saved to your Google Sheet.</p>
+      <div class="field" style="margin-bottom:10px;">
         <label for="myNameInput">Your Name</label>
         <input id="myNameInput" class="input" type="text" maxlength="30" placeholder="e.g., Aashutosh" />
-        <div id="myNameError" class="form-error" role="alert">Please enter your name.</div>
+      </div>
+      <div class="field" style="margin-bottom:12px;">
+        <label for="myPasscodeInput">Reset Passcode</label>
+        <input id="myPasscodeInput" class="input" type="password" inputmode="numeric" maxlength="12" placeholder="e.g., 4-digit PIN" />
+        <div id="myNameError" class="form-error" role="alert">Please enter both your name and a reset passcode.</div>
       </div>
       <div class="modal-actions">
-        <button id="saveMyNameBtn" class="btn-submit" type="button" style="width:100%;">Save Name</button>
+        <button id="saveMyNameBtn" class="btn-submit" type="button" style="width:100%;">Save &amp; Continue</button>
       </div>
     </div>
   </div>
@@ -2029,6 +2033,7 @@
         <h4>Your Profile &amp; Google Sheets Auto-Sync</h4>
         <p>Your name is used for Group Splits and synced to your Google Sheet.</p>
         <input id="syncMyNameInput" class="input" type="text" maxlength="30" placeholder="Your name (e.g., Aashutosh)" style="margin-bottom:8px;" />
+        <input id="syncPasscodeInput" class="input" type="password" inputmode="numeric" maxlength="12" placeholder="Reset passcode (e.g., 1105)" style="margin-bottom:8px;" />
         <input id="syncUrlInput" class="input" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
         <div class="btn-row">
           <button id="saveSyncUrlBtn" class="btn-primary-sm" type="button">Save &amp; Sync</button>
@@ -2115,6 +2120,7 @@
     (function () {
       const STORAGE_KEY = 'pocketledger_expenses_v1';
       const MY_NAME_KEY = 'pocketledger_my_name_v1';
+      const PASSCODE_KEY = 'pocketledger_reset_passcode_v1';
 
       const SYNC_URL_KEY = 'pocketledger_sync_url_v1';
       const DEFAULT_SYNC_URL = '';
@@ -2201,17 +2207,17 @@ function doGet() {
     }
   }
   var myName = '';
+  var resetPasscode = '';
   var settingsSheet = ss.getSheetByName('Settings');
   if (settingsSheet) {
     var sRows = settingsSheet.getDataRange().getValues();
     for (var si = 1; si < sRows.length; si++) {
-      if (String(sRows[si][0]) === 'myName') {
-        myName = String(sRows[si][1] || '').trim();
-        break;
-      }
+      var kName = String(sRows[si][0] || '');
+      if (kName === 'myName') myName = String(sRows[si][1] || '').trim();
+      else if (kName === 'resetPasscode') resetPasscode = String(sRows[si][1] || '').trim();
     }
   }
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, expenses: expenses, lending: lending, trips: trips, myName: myName }))
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, expenses: expenses, lending: lending, trips: trips, myName: myName, resetPasscode: resetPasscode }))
     .setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -2283,14 +2289,17 @@ function doPost(e) {
     var ss4 = SpreadsheetApp.getActiveSpreadsheet();
     var setSheet = ss4.getSheetByName('Settings') || ss4.insertSheet('Settings');
     if (setSheet.getLastRow() === 0) setSheet.appendRow(['key', 'value']);
-    var sRows = setSheet.getDataRange().getValues();
-    var sFound = -1;
-    for (var si = 1; si < sRows.length; si++) {
-      if (String(sRows[si][0]) === 'myName') { sFound = si + 1; break; }
-    }
-    var cleanName = String(payload.myName || '').trim();
-    if (sFound > 0) setSheet.getRange(sFound, 1, 1, 2).setValues([['myName', cleanName]]);
-    else setSheet.appendRow(['myName', cleanName]);
+    var upsertSetting_ = function(key, val) {
+      var sRows = setSheet.getDataRange().getValues();
+      var sFound = -1;
+      for (var si = 1; si < sRows.length; si++) {
+        if (String(sRows[si][0]) === key) { sFound = si + 1; break; }
+      }
+      if (sFound > 0) setSheet.getRange(sFound, 1, 1, 2).setValues([[key, val]]);
+      else setSheet.appendRow([key, val]);
+    };
+    if (payload.myName !== undefined) upsertSetting_('myName', String(payload.myName || '').trim());
+    if (payload.resetPasscode !== undefined) upsertSetting_('resetPasscode', String(payload.resetPasscode || '').trim());
   }
   return ContentService.createTextOutput(JSON.stringify({ ok: true }))
     .setMimeType(ContentService.MimeType.JSON);
@@ -2347,6 +2356,7 @@ function doPost(e) {
         currency: 'INR',
         syncUrl: loadFromStorage(SYNC_URL_KEY, DEFAULT_SYNC_URL) || DEFAULT_SYNC_URL,
         myName: String(loadFromStorage(MY_NAME_KEY, '') || '').trim(),
+        resetPasscode: String(loadFromStorage(PASSCODE_KEY, '') || '').trim(),
         customCategories: loadFromStorage(CUSTOM_CATS_KEY, []),
         lending: loadFromStorage(LENDING_KEY, []),
         trips: loadFromStorage(TRIPS_KEY, []),
@@ -2449,7 +2459,9 @@ function doPost(e) {
       const syncMyNameInput = document.getElementById('syncMyNameInput');
       const syncUrlInput = document.getElementById('syncUrlInput');
       const myNameModal = document.getElementById('myNameModal');
+      const syncPasscodeInput = document.getElementById('syncPasscodeInput');
       const myNameInput = document.getElementById('myNameInput');
+      const myPasscodeInput = document.getElementById('myPasscodeInput');
       const myNameError = document.getElementById('myNameError');
       const saveMyNameBtn = document.getElementById('saveMyNameBtn');
       const saveSyncUrlBtn = document.getElementById('saveSyncUrlBtn');
@@ -2510,31 +2522,42 @@ function doPost(e) {
       function openMyNameModal() {
         myNameError.style.display = 'none';
         myNameInput.value = getMyName();
+        myPasscodeInput.value = state.resetPasscode || '';
         myNameModal.classList.add('open');
-        setTimeout(() => myNameInput.focus(), 60);
+        setTimeout(() => (getMyName() ? myPasscodeInput : myNameInput).focus(), 60);
       }
 
       saveMyNameBtn.addEventListener('click', () => {
         const val = myNameInput.value.trim();
-        if (!val) {
+        const passVal = myPasscodeInput.value.trim();
+        if (!val || !passVal) {
           myNameError.style.display = 'block';
           return;
         }
         myNameError.style.display = 'none';
         state.myName = val;
+        state.resetPasscode = passVal;
         saveToStorage(MY_NAME_KEY, state.myName);
+        saveToStorage(PASSCODE_KEY, state.resetPasscode);
         if (newTripMembers.length === 0 || (newTripMembers.length === 1 && newTripMembers[0] === 'You')) {
           newTripMembers = [state.myName];
         }
         renderNewTripMemberChips();
         myNameModal.classList.remove('open');
         if (state.syncUrl) {
-          pushToCloud({ action: 'set_profile', myName: state.myName });
+          pushToCloud({ action: 'set_profile', myName: state.myName, resetPasscode: state.resetPasscode });
         }
-        showToast(`Saved name: ${state.myName}`);
+        showToast(`Saved profile for ${state.myName}`);
       });
 
       myNameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          myPasscodeInput.focus();
+        }
+      });
+
+      myPasscodeInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
           saveMyNameBtn.click();
@@ -3539,16 +3562,29 @@ function doPost(e) {
           }
 
           const sheetMyName = String(data.myName || '').trim();
+          const sheetPasscode = String(data.resetPasscode || '').trim();
+          const profileUpdate = {};
           if (sheetMyName) {
             state.myName = sheetMyName;
             saveToStorage(MY_NAME_KEY, state.myName);
             if (!newTripMembers.length) newTripMembers = [state.myName];
             renderNewTripMemberChips();
-          } else if (getMyName()) {
-            if (Object.prototype.hasOwnProperty.call(data, 'myName')) {
-              await pushToCloud({ action: 'set_profile', myName: getMyName() });
-            }
-          } else {
+          } else if (getMyName() && Object.prototype.hasOwnProperty.call(data, 'myName')) {
+            profileUpdate.myName = getMyName();
+          }
+
+          if (sheetPasscode) {
+            state.resetPasscode = sheetPasscode;
+            saveToStorage(PASSCODE_KEY, state.resetPasscode);
+          } else if (state.resetPasscode && Object.prototype.hasOwnProperty.call(data, 'resetPasscode')) {
+            profileUpdate.resetPasscode = state.resetPasscode;
+          }
+
+          if (Object.keys(profileUpdate).length > 0) {
+            await pushToCloud({ action: 'set_profile', ...profileUpdate });
+          }
+
+          if (!getMyName() || !state.resetPasscode) {
             openMyNameModal();
           }
 
@@ -4958,7 +4994,7 @@ function doPost(e) {
       });
 
       confirmClearBtn.addEventListener('click', () => {
-        if (clearPasscodeInput.value.trim() !== '1105') {
+        if (clearPasscodeInput.value.trim() !== (state.resetPasscode || '1105')) {
           clearPasscodeError.style.display = 'block';
           clearPasscodeInput.focus();
           return;
@@ -4980,6 +5016,7 @@ function doPost(e) {
 
       syncModalBtn.addEventListener('click', () => {
         syncMyNameInput.value = getMyName();
+        syncPasscodeInput.value = state.resetPasscode || '';
         syncUrlInput.value = state.syncUrl || '';
         updateSyncStatusUI();
         backupModal.classList.add('open');
@@ -4995,11 +5032,19 @@ function doPost(e) {
 
       saveSyncUrlBtn.addEventListener('click', async () => {
         const nameVal = syncMyNameInput.value.trim();
+        const passVal = syncPasscodeInput.value.trim();
+        const profilePayload = {};
         if (nameVal) {
           state.myName = nameVal;
           saveToStorage(MY_NAME_KEY, state.myName);
           if (!newTripMembers.length) newTripMembers = [state.myName];
           renderNewTripMemberChips();
+          profilePayload.myName = nameVal;
+        }
+        if (passVal) {
+          state.resetPasscode = passVal;
+          saveToStorage(PASSCODE_KEY, state.resetPasscode);
+          profilePayload.resetPasscode = passVal;
         }
         const val = syncUrlInput.value.trim();
         if (val && !val.startsWith('https://')) {
@@ -5010,7 +5055,7 @@ function doPost(e) {
         saveToStorage(SYNC_URL_KEY, val);
         updateSyncStatusUI();
         if (val) {
-          if (nameVal) await pushToCloud({ action: 'set_profile', myName: nameVal });
+          if (Object.keys(profilePayload).length > 0) await pushToCloud({ action: 'set_profile', ...profilePayload });
           syncWithCloud(true);
         }
         else showToast('Cloud sync disabled');
@@ -5184,7 +5229,7 @@ function doPost(e) {
       render();
       if (state.syncUrl) {
         syncWithCloud(false);
-      } else if (!getMyName()) {
+      } else if (!getMyName() || !state.resetPasscode) {
         openMyNameModal();
       }
 
