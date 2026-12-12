@@ -1793,14 +1793,18 @@
 
       <!-- Active Group Expense & Balances -->
       <section id="activeTripCard" class="card" style="display:none;" aria-label="Active group details">
-        <div class="card-title">
-          <span id="activeTripTitle">Trip</span>
+        <div class="card-title" style="margin-bottom:0;">
+          <button id="toggleActiveTripBtn" class="collapse-toggle" type="button" aria-expanded="true" aria-controls="activeTripBody">
+            <span id="activeTripChevron" class="collapse-chevron">&#9662;</span>
+            <span id="activeTripTitle">Trip</span>
+          </button>
           <div style="display:flex; align-items:center; gap:8px;">
             <span id="activeTripTotalBadge" style="font-size:0.82rem; font-weight:700; color:var(--primary-text);">₹0.00</span>
             <button id="deleteTripBtn" class="btn-delete" type="button" aria-label="Delete group" title="Delete group">&times;</button>
           </div>
         </div>
 
+        <div id="activeTripBody" style="margin-top:12px;">
         <form id="tripExpenseForm" novalidate style="margin-bottom:14px;">
           <div class="field">
             <label for="tripExpTitleInput">Expense Name</label>
@@ -1862,6 +1866,7 @@
             <div id="tripExpensesList" class="expense-list"></div>
           </div>
         </div>
+        </div><!-- /#activeTripBody -->
       </section>
     </div><!-- /#tabTrips -->
   </main>
@@ -2234,6 +2239,7 @@ function doPost(e) {
         activeTab: 'expenses',
         activeTripId: null,
         tripInvolved: new Set(),
+        activeTripExpanded: true,
         tripExpListExpanded: false,
         txType: 'expense',
         selectedCategory: 'Food',
@@ -2381,6 +2387,9 @@ function doPost(e) {
       const tripSelectorScroll = document.getElementById('tripSelectorScroll');
       const noTripsHint = document.getElementById('noTripsHint');
       const activeTripCard = document.getElementById('activeTripCard');
+      const toggleActiveTripBtn = document.getElementById('toggleActiveTripBtn');
+      const activeTripChevron = document.getElementById('activeTripChevron');
+      const activeTripBody = document.getElementById('activeTripBody');
       const activeTripTitle = document.getElementById('activeTripTitle');
       const activeTripTotalBadge = document.getElementById('activeTripTotalBadge');
       const deleteTripBtn = document.getElementById('deleteTripBtn');
@@ -3085,8 +3094,20 @@ function doPost(e) {
                 lines.push(`• ${tag} (${formatDisplayDate(l.date)}): ${formatMoney(l.amount)}${l.note ? ' — ' + l.note : ''}`);
               });
               lines.push('');
-              lines.push(net > 0 ? `*You owe me: ${formatMoney(net)}*` : `*I owe you: ${formatMoney(-net)}*`);
-              openWhatsAppBill(lines.join('\n'));
+              const netTxt = net > 0 ? `Net Balance: Owed to me ${formatMoney(net)}` : `Net Balance: I owe you ${formatMoney(-net)}`;
+              const pdfSections = [
+                { heading: 'Recent Records', lines: personRecs.slice(0, 15).map((l) => {
+                  const tag = l.kind === 'borrowed' ? 'Borrowed' : l.kind === 'settled_received' ? 'Received' : l.kind === 'settled_paid' ? 'Paid' : 'Lent';
+                  return `${tag} (${formatDisplayDate(l.date)}): ${formatMoney(l.amount)}${l.note ? ' - ' + l.note : ''}`;
+                }) },
+                { heading: 'Summary', lines: [netTxt] }
+              ];
+              shareBillPdf(
+                `PocketLedger_${p.name.replace(/[^a-z0-9]+/gi, '_')}_Bill.pdf`,
+                `Lending Statement - ${p.name}`,
+                `Generated ${formatDisplayDate(todayISO())}`,
+                pdfSections
+              );
             });
             right.appendChild(waLendBtn);
             right.appendChild(settleBtn);
@@ -3887,6 +3908,9 @@ function doPost(e) {
           return;
         }
         activeTripCard.style.display = 'block';
+        activeTripBody.style.display = state.activeTripExpanded ? 'block' : 'none';
+        activeTripChevron.classList.toggle('collapsed', !state.activeTripExpanded);
+        toggleActiveTripBtn.setAttribute('aria-expanded', state.activeTripExpanded ? 'true' : 'false');
         activeTripTitle.textContent = active.name;
         renderTripCategoryPills();
 
@@ -3976,10 +4000,25 @@ function doPost(e) {
                 lines.push(`• ${e.title} (${formatDisplayDate(e.date)}): ${formatMoney(e.amount)} | Paid by ${e.paidBy} | Your share: ${formatMoney(yourShare)}`);
               });
               lines.push('');
-              lines.push(`Total Paid: ${formatMoney(paid[st.from] || 0)}`);
-              lines.push(`Total Share: ${formatMoney(share[st.from] || 0)}`);
-              lines.push(`*Amount Owed to ${st.to}: ${formatMoney(st.amount)}*`);
-              openWhatsAppBill(lines.join('\n'));
+              const expPdfLines = expsForPerson.map((e) => {
+                const inv = Array.isArray(e.involved) && e.involved.length > 0 ? e.involved : (active.members || []);
+                const yourShare = inv.includes(st.from) ? (Number(e.amount) / inv.length) : 0;
+                return `${e.title} (${formatDisplayDate(e.date)}): ${formatMoney(e.amount)} | Paid by ${e.paidBy} | Your share: ${formatMoney(yourShare)}`;
+              });
+              const pdfSections = [
+                { heading: `Expenses for ${st.from}`, lines: expPdfLines.length ? expPdfLines : ['No itemized expenses.'] },
+                { heading: 'Balance Summary', lines: [
+                  `Total Paid: ${formatMoney(paid[st.from] || 0)}`,
+                  `Total Share: ${formatMoney(share[st.from] || 0)}`,
+                  `Amount Owed to ${st.to}: ${formatMoney(st.amount)}`
+                ] }
+              ];
+              shareBillPdf(
+                `${active.name.replace(/[^a-z0-9]+/gi, '_')}_${st.from.replace(/[^a-z0-9]+/gi, '_')}_Bill.pdf`,
+                `${active.name} - Bill for ${st.from}`,
+                `Generated ${formatDisplayDate(todayISO())}`,
+                pdfSections
+              );
             });
             const btnWrap = document.createElement('div');
             btnWrap.style.cssText = 'display:flex; gap:6px; align-items:center; flex-shrink:0;';
@@ -4058,10 +4097,162 @@ function doPost(e) {
         });
       }
 
-      function openWhatsAppBill(text) {
-        const url = 'https://wa.me/?text=' + encodeURIComponent(text);
-        window.open(url, '_blank', 'noopener');
+      function sanitizePdfText(str) {
+        return String(str || '')
+          .replace(/₹/g, 'Rs. ')
+          .replace(/[—–]/g, '-')
+          .replace(/•/g, '*')
+          .replace(/[^\x20-\x7E]/g, ' ');
       }
+
+      function escapePdfLiteral(str) {
+        return sanitizePdfText(str)
+          .replace(/\\/g, '\\\\')
+          .replace(/\(/g, '\\(')
+          .replace(/\)/g, '\\)');
+      }
+
+      function wrapPdfLine(str, maxChars = 78) {
+        const clean = sanitizePdfText(str).trim();
+        if (!clean) return [''];
+        const words = clean.split(/\s+/);
+        const out = [];
+        let cur = '';
+        words.forEach((w) => {
+          if (!cur) {
+            cur = w;
+          } else if (cur.length + 1 + w.length <= maxChars) {
+            cur += ' ' + w;
+          } else {
+            out.push(cur);
+            cur = w;
+          }
+        });
+        if (cur) out.push(cur);
+        return out;
+      }
+
+      function buildBillPdfBlob(title, subtitle, sections) {
+        const pageW = 595;
+        const pageH = 842;
+        const margin = 44;
+        const pages = [];
+        let ops = [];
+
+        const startPage = (isFirst) => {
+          ops = [];
+          if (isFirst) {
+            ops.push('0.059 0.463 0.431 rg');
+            ops.push(`0 ${pageH - 86} ${pageW} 86 re f`);
+            ops.push('1 1 1 rg');
+            ops.push('BT /F2 18 Tf ' + margin + ' ' + (pageH - 38) + ' Td (' + escapePdfLiteral(title) + ') Tj ET');
+            ops.push('BT /F1 10 Tf ' + margin + ' ' + (pageH - 58) + ' Td (' + escapePdfLiteral(subtitle) + ') Tj ET');
+            return pageH - 114;
+          }
+          return pageH - 50;
+        };
+
+        let y = startPage(true);
+        const checkBreak = (needed) => {
+          if (y - needed < 54) {
+            pages.push(ops.join('\n'));
+            y = startPage(false);
+          }
+        };
+
+        (sections || []).forEach((sec) => {
+          checkBreak(40);
+          ops.push('0.059 0.463 0.431 rg');
+          ops.push('BT /F2 12 Tf ' + margin + ' ' + y + ' Td (' + escapePdfLiteral(sec.heading || '') + ') Tj ET');
+          y -= 6;
+          ops.push('0.85 0.88 0.90 RG 0.8 w ' + margin + ' ' + y + ' m ' + (pageW - margin) + ' ' + y + ' l S');
+          y -= 16;
+
+          (sec.lines || []).forEach((rawLine) => {
+            const wrapped = wrapPdfLine(rawLine, 80);
+            wrapped.forEach((line, idx) => {
+              checkBreak(18);
+              ops.push('0.12 0.16 0.22 rg');
+              const prefix = idx === 0 ? '* ' : '  ';
+              ops.push('BT /F1 10.5 Tf ' + margin + ' ' + y + ' Td (' + escapePdfLiteral(prefix + line) + ') Tj ET');
+              y -= 15;
+            });
+            y -= 2;
+          });
+          y -= 10;
+        });
+
+        pages.push(ops.join('\n'));
+
+        const objects = [];
+        const addObj = (body) => {
+          objects.push(body);
+          return objects.length;
+        };
+
+        const catalogId = addObj('');
+        const pagesId = addObj('');
+        const fontRegId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+        const fontBoldId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+        const pageIds = [];
+
+        pages.forEach((stream) => {
+          const contentId = addObj(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+          const pageId = addObj(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /Font << /F1 ${fontRegId} 0 R /F2 ${fontBoldId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+          pageIds.push(pageId);
+        });
+
+        objects[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+        objects[pagesId - 1] = `<< /Type /Pages /Kids [${pageIds.map((id) => id + ' 0 R').join(' ')}] /Count ${pageIds.length} >>`;
+
+        let pdf = '%PDF-1.4\n';
+        const offsets = [0];
+        objects.forEach((obj, i) => {
+          offsets.push(pdf.length);
+          pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+        });
+        const xrefPos = pdf.length;
+        pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+        for (let i = 1; i <= objects.length; i++) {
+          pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+        }
+        pdf += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+
+        const bytes = new Uint8Array(pdf.length);
+        for (let i = 0; i < pdf.length; i++) {
+          bytes[i] = pdf.charCodeAt(i) & 0xff;
+        }
+        return new Blob([bytes], { type: 'application/pdf' });
+      }
+
+      async function shareBillPdf(filename, title, subtitle, sections) {
+        const blob = buildBillPdfBlob(title, subtitle, sections);
+        const file = new File([blob], filename, { type: 'application/pdf' });
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title, text: title });
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        showToast('PDF downloaded — attach it in WhatsApp');
+        const waUrl = 'https://wa.me/?text=' + encodeURIComponent(`${title}\n(Attached PDF: ${filename})`);
+        window.open(waUrl, '_blank', 'noopener');
+      }
+
+      toggleActiveTripBtn.addEventListener('click', () => {
+        state.activeTripExpanded = !state.activeTripExpanded;
+        renderTrips();
+      });
 
       shareTripBillBtn.addEventListener('click', () => {
         const active = getActiveTrip();
@@ -4069,27 +4260,22 @@ function doPost(e) {
         const { settlements } = computeTripBalances(active);
         const exps = (active.expenses || []).filter((e) => !e.isSettlement);
         const total = exps.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-        const lines = [
-          `*${active.name}*`,
-          `Total Group Spend: ${formatMoney(total)}`,
-          ''
-        ];
-        if (exps.length > 0) {
-          lines.push('*Expenses:*');
-          exps.slice().reverse().forEach((e) => {
-            lines.push(`• ${e.title}${e.category ? ' (' + e.category + ')' : ''}: ${formatMoney(e.amount)} — Paid by ${e.paidBy}`);
-          });
-          lines.push('');
-        }
-        lines.push('*Who Owes Whom:*');
-        if (settlements.length === 0) {
-          lines.push('All settled up!');
-        } else {
-          settlements.forEach((st) => {
-            lines.push(`• ${st.from} owes ${st.to}: *${formatMoney(st.amount)}*`);
-          });
-        }
-        openWhatsAppBill(lines.join('\n'));
+        const expLines = exps.slice().reverse().map((e) =>
+          `${e.title}${e.category ? ' (' + e.category + ')' : ''} (${formatDisplayDate(e.date)}): ${formatMoney(e.amount)} - Paid by ${e.paidBy}`
+        );
+        const oweLines = settlements.length === 0
+          ? ['All settled up!']
+          : settlements.map((st) => `${st.from} owes ${st.to}: ${formatMoney(st.amount)}`);
+
+        shareBillPdf(
+          `${active.name.replace(/[^a-z0-9]+/gi, '_')}_Group_Bill.pdf`,
+          `${active.name} - Group Bill`,
+          `Total Group Spend: ${formatMoney(total)} • ${formatDisplayDate(todayISO())}`,
+          [
+            { heading: 'Expenses', lines: expLines.length ? expLines : ['No expenses recorded yet.'] },
+            { heading: 'Who Owes Whom', lines: oweLines }
+          ]
+        );
       });
 
       toggleTripExpListBtn.addEventListener('click', () => {
