@@ -1770,21 +1770,9 @@
 
         <div id="newTripBox" style="display:none; margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--border);">
           <form id="newTripForm" novalidate>
-            <div class="form-row">
-              <div class="field">
-                <label for="tripNameInput">Event / Trip Name</label>
-                <input id="tripNameInput" class="input" type="text" maxlength="40" placeholder="e.g., Goa Trip, Team Dinner" required />
-              </div>
-              <div class="field">
-                <label for="tripCategoryInput">Category</label>
-                <input id="tripCategoryInput" class="input" type="text" maxlength="20" value="Trip" placeholder="Trip, Outing, Dinner" required />
-              </div>
-            </div>
-            <div class="involved-pills" style="margin-bottom:10px;">
-              <button type="button" class="trip-pill trip-cat-preset" data-cat="Trip">🏖️ Trip</button>
-              <button type="button" class="trip-pill trip-cat-preset" data-cat="Outing">🚗 Outing</button>
-              <button type="button" class="trip-pill trip-cat-preset" data-cat="Dinner">🍽️ Dinner</button>
-              <button type="button" class="trip-pill trip-cat-preset" data-cat="Party">🎉 Party</button>
+            <div class="field">
+              <label for="tripNameInput">Event / Trip Name</label>
+              <input id="tripNameInput" class="input" type="text" maxlength="40" placeholder="e.g., Goa Trip, Team Dinner" required />
             </div>
             <div class="field">
               <label for="tripMembersInput">People Involved</label>
@@ -1806,10 +1794,7 @@
       <!-- Active Group Expense & Balances -->
       <section id="activeTripCard" class="card" style="display:none;" aria-label="Active group details">
         <div class="card-title">
-          <div>
-            <span id="activeTripTitle">Trip</span>
-            <span id="activeTripCatBadge" class="lending-badge" style="margin-left:6px; vertical-align:middle;">Trip</span>
-          </div>
+          <span id="activeTripTitle">Trip</span>
           <div style="display:flex; align-items:center; gap:8px;">
             <span id="activeTripTotalBadge" style="font-size:0.82rem; font-weight:700; color:var(--primary-text);">₹0.00</span>
             <button id="deleteTripBtn" class="btn-delete" type="button" aria-label="Delete group" title="Delete group">&times;</button>
@@ -1817,15 +1802,13 @@
         </div>
 
         <form id="tripExpenseForm" novalidate style="margin-bottom:14px;">
-          <div class="form-row">
-            <div class="field">
-              <label for="tripExpTitleInput">Expense Name</label>
-              <input id="tripExpTitleInput" class="input" type="text" maxlength="40" placeholder="e.g., Hotel, Cab, Dinner" required />
-            </div>
-            <div class="field">
-              <label for="tripExpCatInput">Category</label>
-              <input id="tripExpCatInput" class="input" type="text" maxlength="20" value="Food" placeholder="Food, Travel, Stay" />
-            </div>
+          <div class="field">
+            <label for="tripExpTitleInput">Expense Name</label>
+            <input id="tripExpTitleInput" class="input" type="text" maxlength="40" placeholder="e.g., Hotel, Cab, Dinner" required />
+          </div>
+          <div class="field">
+            <label>Category</label>
+            <div id="tripCategoryPills" class="category-pills"></div>
           </div>
           <div class="form-row">
             <div class="field">
@@ -2254,6 +2237,7 @@ function doPost(e) {
         tripExpListExpanded: false,
         txType: 'expense',
         selectedCategory: 'Food',
+        tripSelectedCategory: 'Food',
         filterCategory: 'All',
         viewYear: now.getFullYear(),
         viewMonth: now.getMonth(), // 0-indexed
@@ -2389,7 +2373,6 @@ function doPost(e) {
       const newTripBox = document.getElementById('newTripBox');
       const newTripForm = document.getElementById('newTripForm');
       const tripNameInput = document.getElementById('tripNameInput');
-      const tripCategoryInput = document.getElementById('tripCategoryInput');
       const tripMembersInput = document.getElementById('tripMembersInput');
       const tripMemberChipsEl = document.getElementById('tripMemberChips');
       const tripMemberDropdownEl = document.getElementById('tripMemberDropdown');
@@ -2399,12 +2382,12 @@ function doPost(e) {
       const noTripsHint = document.getElementById('noTripsHint');
       const activeTripCard = document.getElementById('activeTripCard');
       const activeTripTitle = document.getElementById('activeTripTitle');
-      const activeTripCatBadge = document.getElementById('activeTripCatBadge');
       const activeTripTotalBadge = document.getElementById('activeTripTotalBadge');
       const deleteTripBtn = document.getElementById('deleteTripBtn');
       const tripExpenseForm = document.getElementById('tripExpenseForm');
       const tripExpTitleInput = document.getElementById('tripExpTitleInput');
-      const tripExpCatInput = document.getElementById('tripExpCatInput');
+      const tripCategoryPillsEl = document.getElementById('tripCategoryPills');
+      let catModalTarget = 'regular';
       const tripExpAmtInput = document.getElementById('tripExpAmtInput');
       const tripExpDateInput = document.getElementById('tripExpDateInput');
       const tripPaidBySelect = document.getElementById('tripPaidBySelect');
@@ -2552,6 +2535,7 @@ function doPost(e) {
         addBtn.className = 'cat-pill add-btn';
         addBtn.textContent = '+ Add';
         addBtn.addEventListener('click', () => {
+          catModalTarget = 'regular';
           catFormError.style.display = 'none';
           newCatNameInput.value = '';
           renderCategoryModalPickers();
@@ -2559,6 +2543,39 @@ function doPost(e) {
           setTimeout(() => newCatNameInput.focus(), 50);
         });
         categoryPillsEl.appendChild(addBtn);
+      }
+
+      function renderTripCategoryPills() {
+        tripCategoryPillsEl.innerHTML = '';
+        const list = getCategoriesByType('expense');
+        if (!list.some((c) => c.id === state.tripSelectedCategory)) {
+          state.tripSelectedCategory = list[0].id;
+        }
+        list.forEach((cat) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'cat-pill' + (state.tripSelectedCategory === cat.id ? ' active' : '');
+          btn.textContent = `${cat.emoji} ${cat.label}`;
+          btn.addEventListener('click', () => {
+            state.tripSelectedCategory = cat.id;
+            renderTripCategoryPills();
+          });
+          tripCategoryPillsEl.appendChild(btn);
+        });
+
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'cat-pill add-btn';
+        addBtn.textContent = '+ Add';
+        addBtn.addEventListener('click', () => {
+          catModalTarget = 'trip';
+          catFormError.style.display = 'none';
+          newCatNameInput.value = '';
+          renderCategoryModalPickers();
+          categoryModal.classList.add('open');
+          setTimeout(() => newCatNameInput.focus(), 50);
+        });
+        tripCategoryPillsEl.appendChild(addBtn);
       }
 
       function renderFilterChips() {
@@ -3639,12 +3656,6 @@ function doPost(e) {
       navTabLending.addEventListener('click', () => setMainTab('lending'));
       navTabTrips.addEventListener('click', () => setMainTab('trips'));
 
-      document.querySelectorAll('.trip-cat-preset').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          tripCategoryInput.value = btn.getAttribute('data-cat') || 'Trip';
-        });
-      });
-
       function getKnownPeople() {
         const peopleMap = new Map();
         const addKnown = (rawName, sourceLabel) => {
@@ -3877,7 +3888,7 @@ function doPost(e) {
         }
         activeTripCard.style.display = 'block';
         activeTripTitle.textContent = active.name;
-        activeTripCatBadge.textContent = active.category || 'Trip';
+        renderTripCategoryPills();
 
         const totalSpent = (active.expenses || []).filter((e) => !e.isSettlement).reduce((s, e) => s + (Number(e.amount) || 0), 0);
         activeTripTotalBadge.textContent = `Total ${formatMoney(totalSpent)}`;
@@ -3955,7 +3966,7 @@ function doPost(e) {
             waBtn.addEventListener('click', () => {
               const expsForPerson = (active.expenses || []).filter((e) => !e.isSettlement && (e.paidBy === st.from || (Array.isArray(e.involved) && e.involved.includes(st.from))));
               const lines = [
-                `*${active.name} (${active.category || 'Trip'}) — Bill Summary*`,
+                `*${active.name} — Bill Summary*`,
                 `Hi ${st.from}, here is your split summary:`,
                 ''
               ];
@@ -4011,7 +4022,7 @@ function doPost(e) {
           const invText = Array.isArray(exp.involved) ? exp.involved.join(', ') : '';
           left.innerHTML = `
             <div class="expense-cat">${exp.isSettlement ? '🤝' : '🧾'} ${exp.title}</div>
-            <div class="expense-sub">${exp.category || 'Expense'} • ${formatDisplayDate(exp.date)} • Paid by ${exp.paidBy}${invText ? ' • Split: ' + invText : ''}</div>
+            <div class="expense-sub">${exp.isSettlement ? 'Settlement' : (exp.category || 'Expense')} • ${formatDisplayDate(exp.date)} • Paid by ${exp.paidBy}${invText ? ' • Split: ' + invText : ''}</div>
           `;
           const right = document.createElement('div');
           right.className = 'expense-right';
@@ -4059,14 +4070,14 @@ function doPost(e) {
         const exps = (active.expenses || []).filter((e) => !e.isSettlement);
         const total = exps.reduce((s, e) => s + (Number(e.amount) || 0), 0);
         const lines = [
-          `*${active.name} (${active.category || 'Trip'})*`,
+          `*${active.name}*`,
           `Total Group Spend: ${formatMoney(total)}`,
           ''
         ];
         if (exps.length > 0) {
           lines.push('*Expenses:*');
           exps.slice().reverse().forEach((e) => {
-            lines.push(`• ${e.title} (${e.category || 'Other'}): ${formatMoney(e.amount)} — Paid by ${e.paidBy}`);
+            lines.push(`• ${e.title}${e.category ? ' (' + e.category + ')' : ''}: ${formatMoney(e.amount)} — Paid by ${e.paidBy}`);
           });
           lines.push('');
         }
@@ -4091,7 +4102,7 @@ function doPost(e) {
         const pendingMember = tripMembersInput.value.trim();
         if (pendingMember) addNewTripMember(pendingMember);
         const name = tripNameInput.value.trim();
-        const category = tripCategoryInput.value.trim() || 'Trip';
+        const category = '';
         const members = [...newTripMembers];
         if (!name || members.length < 2) {
           newTripError.style.display = 'block';
@@ -4137,7 +4148,7 @@ function doPost(e) {
         const active = getActiveTrip();
         if (!active) return;
         const title = tripExpTitleInput.value.trim();
-        const category = tripExpCatInput.value.trim() || 'Other';
+        const category = state.tripSelectedCategory || 'Food';
         const amount = parseFloat(tripExpAmtInput.value);
         const dateVal = getDateInput(tripExpDateInput);
         const paidBy = tripPaidBySelect.value || (active.members && active.members[0]) || 'You';
@@ -4158,7 +4169,7 @@ function doPost(e) {
             id: 'exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
             type: 'expense',
             amount: myShare,
-            category: category || 'Other',
+            category,
             date: dateVal,
             note: `${active.name}: ${title} (Your share of ${formatMoney(totalRounded)})`,
             createdAt: Date.now()
@@ -4598,13 +4609,18 @@ function doPost(e) {
           label: name,
           emoji: state.newCatEmoji,
           color: state.newCatColor,
-          type: state.txType
+          type: catModalTarget === 'trip' ? 'expense' : state.txType
         };
         state.customCategories.push(newCat);
-        state.selectedCategory = newCat.id;
+        if (catModalTarget === 'trip') {
+          state.tripSelectedCategory = newCat.id;
+        } else {
+          state.selectedCategory = newCat.id;
+        }
         saveToStorage(CUSTOM_CATS_KEY, state.customCategories);
         categoryModal.classList.remove('open');
         render();
+        renderTripCategoryPills();
         showToast(`Added category "${name}"`);
       });
 
