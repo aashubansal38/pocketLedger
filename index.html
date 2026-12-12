@@ -1877,6 +1877,22 @@
     <button id="toastUndoBtn" class="toast-undo" type="button" style="display:none;">Undo</button>
   </div>
 
+  <!-- My Name Prompt Modal -->
+  <div id="myNameModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="myNameModalTitle">
+    <div class="modal-card">
+      <h3 id="myNameModalTitle">What's your name?</h3>
+      <p>Enter your name so PocketLedger can recognize you in Group Splits and save it to your Google Sheet.</p>
+      <div class="field" style="margin-bottom:12px;">
+        <label for="myNameInput">Your Name</label>
+        <input id="myNameInput" class="input" type="text" maxlength="30" placeholder="e.g., Aashutosh" />
+        <div id="myNameError" class="form-error" role="alert">Please enter your name.</div>
+      </div>
+      <div class="modal-actions">
+        <button id="saveMyNameBtn" class="btn-submit" type="button" style="width:100%;">Save Name</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Clear All Confirmation Modal -->
   <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-card">
@@ -1938,8 +1954,9 @@
       </div>
 
       <div class="sync-section">
-        <h4>Google Sheets Auto-Sync</h4>
-        <p>Paste your Google Apps Script Web App URL to automatically back up and sync expenses across devices.</p>
+        <h4>Your Profile &amp; Google Sheets Auto-Sync</h4>
+        <p>Your name is used for Group Splits and synced to your Google Sheet.</p>
+        <input id="syncMyNameInput" class="input" type="text" maxlength="30" placeholder="Your name (e.g., Aashutosh)" style="margin-bottom:8px;" />
         <input id="syncUrlInput" class="input" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
         <div class="btn-row">
           <button id="saveSyncUrlBtn" class="btn-primary-sm" type="button">Save &amp; Sync</button>
@@ -2025,6 +2042,7 @@
   <script>
     (function () {
       const STORAGE_KEY = 'pocketledger_expenses_v1';
+      const MY_NAME_KEY = 'pocketledger_my_name_v1';
 
       const SYNC_URL_KEY = 'pocketledger_sync_url_v1';
       const DEFAULT_SYNC_URL = '';
@@ -2110,7 +2128,18 @@ function doGet() {
       } catch (errT) {}
     }
   }
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, expenses: expenses, lending: lending, trips: trips }))
+  var myName = '';
+  var settingsSheet = ss.getSheetByName('Settings');
+  if (settingsSheet) {
+    var sRows = settingsSheet.getDataRange().getValues();
+    for (var si = 1; si < sRows.length; si++) {
+      if (String(sRows[si][0]) === 'myName') {
+        myName = String(sRows[si][1] || '').trim();
+        break;
+      }
+    }
+  }
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, expenses: expenses, lending: lending, trips: trips, myName: myName }))
     .setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -2178,6 +2207,18 @@ function doPost(e) {
         if (String(tdRows[td][0]) === String(payload.id)) tsDel.deleteRow(td + 1);
       }
     }
+  } else if (payload.action === 'set_profile') {
+    var ss4 = SpreadsheetApp.getActiveSpreadsheet();
+    var setSheet = ss4.getSheetByName('Settings') || ss4.insertSheet('Settings');
+    if (setSheet.getLastRow() === 0) setSheet.appendRow(['key', 'value']);
+    var sRows = setSheet.getDataRange().getValues();
+    var sFound = -1;
+    for (var si = 1; si < sRows.length; si++) {
+      if (String(sRows[si][0]) === 'myName') { sFound = si + 1; break; }
+    }
+    var cleanName = String(payload.myName || '').trim();
+    if (sFound > 0) setSheet.getRange(sFound, 1, 1, 2).setValues([['myName', cleanName]]);
+    else setSheet.appendRow(['myName', cleanName]);
   }
   return ContentService.createTextOutput(JSON.stringify({ ok: true }))
     .setMimeType(ContentService.MimeType.JSON);
@@ -2233,6 +2274,7 @@ function doPost(e) {
         expenses: loadFromStorage(STORAGE_KEY, []),
         currency: 'INR',
         syncUrl: loadFromStorage(SYNC_URL_KEY, DEFAULT_SYNC_URL) || DEFAULT_SYNC_URL,
+        myName: String(loadFromStorage(MY_NAME_KEY, '') || '').trim(),
         customCategories: loadFromStorage(CUSTOM_CATS_KEY, []),
         lending: loadFromStorage(LENDING_KEY, []),
         trips: loadFromStorage(TRIPS_KEY, []),
@@ -2330,7 +2372,12 @@ function doPost(e) {
       const syncModalBtn = document.getElementById('syncModalBtn');
       const backupModal = document.getElementById('backupModal');
       const closeBackupModalBtn = document.getElementById('closeBackupModalBtn');
+      const syncMyNameInput = document.getElementById('syncMyNameInput');
       const syncUrlInput = document.getElementById('syncUrlInput');
+      const myNameModal = document.getElementById('myNameModal');
+      const myNameInput = document.getElementById('myNameInput');
+      const myNameError = document.getElementById('myNameError');
+      const saveMyNameBtn = document.getElementById('saveMyNameBtn');
       const saveSyncUrlBtn = document.getElementById('saveSyncUrlBtn');
       const syncNowBtn = document.getElementById('syncNowBtn');
       const copyScriptBtn = document.getElementById('copyScriptBtn');
@@ -2382,7 +2429,45 @@ function doPost(e) {
       const tripMembersInput = document.getElementById('tripMembersInput');
       const tripMemberChipsEl = document.getElementById('tripMemberChips');
       const tripMemberDropdownEl = document.getElementById('tripMemberDropdown');
-      let newTripMembers = ['You'];
+      function getMyName() {
+        return String(state.myName || '').trim();
+      }
+
+      function openMyNameModal() {
+        myNameError.style.display = 'none';
+        myNameInput.value = getMyName();
+        myNameModal.classList.add('open');
+        setTimeout(() => myNameInput.focus(), 60);
+      }
+
+      saveMyNameBtn.addEventListener('click', () => {
+        const val = myNameInput.value.trim();
+        if (!val) {
+          myNameError.style.display = 'block';
+          return;
+        }
+        myNameError.style.display = 'none';
+        state.myName = val;
+        saveToStorage(MY_NAME_KEY, state.myName);
+        if (newTripMembers.length === 0 || (newTripMembers.length === 1 && newTripMembers[0] === 'You')) {
+          newTripMembers = [state.myName];
+        }
+        renderNewTripMemberChips();
+        myNameModal.classList.remove('open');
+        if (state.syncUrl) {
+          pushToCloud({ action: 'set_profile', myName: state.myName });
+        }
+        showToast(`Saved name: ${state.myName}`);
+      });
+
+      myNameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveMyNameBtn.click();
+        }
+      });
+
+      let newTripMembers = getMyName() ? [getMyName()] : [];
       const newTripError = document.getElementById('newTripError');
       const tripSelectorScroll = document.getElementById('tripSelectorScroll');
       const noTripsHint = document.getElementById('noTripsHint');
@@ -3374,6 +3459,16 @@ function doPost(e) {
             await pushToCloud({ action: 'upsert', expense: item, currency: state.currency });
           }
 
+          const sheetMyName = String(data.myName || '').trim();
+          if (sheetMyName) {
+            state.myName = sheetMyName;
+            saveToStorage(MY_NAME_KEY, state.myName);
+            if (!newTripMembers.length) newTripMembers = [state.myName];
+            renderNewTripMemberChips();
+          } else {
+            openMyNameModal();
+          }
+
           updateSyncStatusUI('Synced with Google Sheets');
           if (showFeedback) showToast('Synced with Google Sheets');
         } catch (err) {
@@ -3687,7 +3782,7 @@ function doPost(e) {
             peopleMap.set(key, { name, source: sourceLabel });
           }
         };
-        addKnown('You', 'Default');
+        if (getMyName()) addKnown(getMyName(), 'Me');
         (state.trips || []).forEach((t) => {
           (t.members || []).forEach((m) => addKnown(m, 'Groups'));
         });
@@ -3789,9 +3884,14 @@ function doPost(e) {
       renderNewTripMemberChips();
 
       toggleNewTripBtn.addEventListener('click', () => {
+        if (!getMyName()) {
+          openMyNameModal();
+          return;
+        }
         const isOpen = newTripBox.style.display !== 'none';
         newTripBox.style.display = isOpen ? 'none' : 'block';
         if (!isOpen) {
+          if (!newTripMembers.length && getMyName()) newTripMembers = [getMyName()];
           renderNewTripMemberChips();
           tripNameInput.focus();
         }
@@ -3855,7 +3955,11 @@ function doPost(e) {
       }
 
       function isYouIncluded(involvedList) {
-        return Array.from(involvedList || []).some((m) => String(m || '').trim().toLowerCase() === 'you');
+        const me = getMyName().toLowerCase();
+        return Array.from(involvedList || []).some((m) => {
+          const low = String(m || '').trim().toLowerCase();
+          return (me && low === me) || low === 'you';
+        });
       }
 
       function updateSplitPerPersonLabel() {
@@ -4309,7 +4413,7 @@ function doPost(e) {
         saveToStorage(TRIPS_KEY, state.trips);
         tripNameInput.value = '';
         tripMembersInput.value = '';
-        newTripMembers = ['You'];
+        newTripMembers = getMyName() ? [getMyName()] : [];
         renderNewTripMemberChips();
         tripMemberDropdownEl.classList.remove('open');
         newTripBox.style.display = 'none';
@@ -4337,7 +4441,7 @@ function doPost(e) {
         const category = state.tripSelectedCategory || 'Food';
         const amount = parseFloat(tripExpAmtInput.value);
         const dateVal = getDateInput(tripExpDateInput);
-        const paidBy = tripPaidBySelect.value || (active.members && active.members[0]) || 'You';
+        const paidBy = tripPaidBySelect.value || (active.members && active.members[0]) || getMyName() || 'Me';
         const involved = [...state.tripInvolved];
 
         if (!title || !Number.isFinite(amount) || amount <= 0 || involved.length === 0) {
@@ -4633,6 +4737,7 @@ function doPost(e) {
       });
 
       syncModalBtn.addEventListener('click', () => {
+        syncMyNameInput.value = getMyName();
         syncUrlInput.value = state.syncUrl || '';
         updateSyncStatusUI();
         backupModal.classList.add('open');
@@ -4646,7 +4751,14 @@ function doPost(e) {
         if (e.target === backupModal) backupModal.classList.remove('open');
       });
 
-      saveSyncUrlBtn.addEventListener('click', () => {
+      saveSyncUrlBtn.addEventListener('click', async () => {
+        const nameVal = syncMyNameInput.value.trim();
+        if (nameVal) {
+          state.myName = nameVal;
+          saveToStorage(MY_NAME_KEY, state.myName);
+          if (!newTripMembers.length) newTripMembers = [state.myName];
+          renderNewTripMemberChips();
+        }
         const val = syncUrlInput.value.trim();
         if (val && !val.startsWith('https://')) {
           showToast('URL must start with https://');
@@ -4655,7 +4767,10 @@ function doPost(e) {
         state.syncUrl = val;
         saveToStorage(SYNC_URL_KEY, val);
         updateSyncStatusUI();
-        if (val) syncWithCloud(true);
+        if (val) {
+          if (nameVal) await pushToCloud({ action: 'set_profile', myName: nameVal });
+          syncWithCloud(true);
+        }
         else showToast('Cloud sync disabled');
       });
 
@@ -4825,7 +4940,11 @@ function doPost(e) {
 
       updateSyncStatusUI();
       render();
-      if (state.syncUrl) syncWithCloud(false);
+      if (state.syncUrl) {
+        syncWithCloud(false);
+      } else if (!getMyName()) {
+        openMyNameModal();
+      }
 
       if ('serviceWorker' in navigator && location.protocol === 'https:') {
         window.addEventListener('load', () => {
