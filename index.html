@@ -4196,8 +4196,7 @@ function doPost(e) {
           inp.value = state.tripCustomShares[m] !== undefined ? state.tripCustomShares[m] : '';
           inp.addEventListener('input', () => {
             state.tripCustomShares[m] = inp.value;
-            renderCustomSplitInputs();
-        updateSplitPerPersonLabel();
+            updateSplitPerPersonLabel();
           });
           row.appendChild(nameEl);
           row.appendChild(inp);
