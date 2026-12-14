@@ -1864,6 +1864,7 @@
           </button>
           <div style="display:flex; align-items:center; gap:8px;">
             <span id="activeTripTotalBadge" style="font-size:0.82rem; font-weight:700; color:var(--primary-text);">₹0.00</span>
+            <button id="editTripBtn" class="btn-outline-pill" type="button" style="padding:3px 9px; font-size:0.75rem;">Edit</button>
             <button id="deleteTripBtn" class="btn-delete" type="button" aria-label="Delete group" title="Delete group">&times;</button>
           </div>
         </div>
@@ -1965,6 +1966,34 @@
       </div>
       <div class="modal-actions">
         <button id="saveMyNameBtn" class="btn-submit" type="button" style="width:100%;">Save &amp; Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Group Modal -->
+  <div id="editTripModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editTripModalTitle">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h3 id="editTripModalTitle">Edit Group</h3>
+        <button id="closeEditTripModalBtn" class="btn-close-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="field" style="margin-bottom:10px;">
+        <label for="editTripNameInput">Group Name</label>
+        <input id="editTripNameInput" class="input" type="text" maxlength="40" placeholder="e.g., Goa Trip" />
+      </div>
+      <div class="field" style="margin-bottom:8px;">
+        <label for="editTripMembersInput">Members</label>
+        <div id="editTripMemberChips" class="member-chips-row"></div>
+        <div class="member-picker-wrap">
+          <input id="editTripMembersInput" class="input" type="text" autocomplete="off" placeholder="Type a name and select from dropdown..." />
+          <div id="editTripMemberDropdown" class="member-dropdown" role="listbox" aria-label="Suggested people"></div>
+        </div>
+      </div>
+      <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:10px;">Adding or removing members only affects future expenses—existing transactions and balances stay unchanged.</p>
+      <div id="editTripError" class="form-error" role="alert" style="margin-bottom:10px;">Enter a group name and at least 2 members.</div>
+      <div class="modal-actions">
+        <button id="cancelEditTripBtn" class="btn-secondary" type="button">Cancel</button>
+        <button id="saveEditTripBtn" class="btn-primary-sm" type="button">Save Changes</button>
       </div>
     </div>
   </div>
@@ -2574,6 +2603,16 @@ function doPost(e) {
       const activeTripBody = document.getElementById('activeTripBody');
       const activeTripTitle = document.getElementById('activeTripTitle');
       const activeTripTotalBadge = document.getElementById('activeTripTotalBadge');
+      const editTripBtn = document.getElementById('editTripBtn');
+      const editTripModal = document.getElementById('editTripModal');
+      const closeEditTripModalBtn = document.getElementById('closeEditTripModalBtn');
+      const cancelEditTripBtn = document.getElementById('cancelEditTripBtn');
+      const saveEditTripBtn = document.getElementById('saveEditTripBtn');
+      const editTripNameInput = document.getElementById('editTripNameInput');
+      const editTripMemberChipsEl = document.getElementById('editTripMemberChips');
+      const editTripMembersInput = document.getElementById('editTripMembersInput');
+      const editTripMemberDropdownEl = document.getElementById('editTripMemberDropdown');
+      const editTripError = document.getElementById('editTripError');
       const deleteTripBtn = document.getElementById('deleteTripBtn');
       const tripExpenseForm = document.getElementById('tripExpenseForm');
       const tripExpTitleInput = document.getElementById('tripExpTitleInput');
@@ -4181,6 +4220,7 @@ function doPost(e) {
           tripCustomSplitList.appendChild(empty);
           return;
         }
+        const inputByMember = {};
         selected.forEach((m) => {
           const row = document.createElement('div');
           row.className = 'custom-split-row';
@@ -4194,8 +4234,21 @@ function doPost(e) {
           inp.className = 'custom-split-input';
           inp.placeholder = '0.00';
           inp.value = state.tripCustomShares[m] !== undefined ? state.tripCustomShares[m] : '';
+          inputByMember[m] = inp;
           inp.addEventListener('input', () => {
             state.tripCustomShares[m] = inp.value;
+            if (selected.length === 2) {
+              const totalAmt = parseFloat(tripExpAmtInput.value);
+              const other = selected.find((x) => x !== m);
+              if (other && inputByMember[other] && Number.isFinite(totalAmt) && totalAmt > 0) {
+                const entered = parseFloat(inp.value);
+                const val = Number.isFinite(entered) ? entered : 0;
+                const rem = Math.max(0, Math.round((totalAmt - val) * 100) / 100);
+                const remStr = rem.toFixed(2);
+                state.tripCustomShares[other] = remStr;
+                inputByMember[other].value = remStr;
+              }
+            }
             updateSplitPerPersonLabel();
           });
           row.appendChild(nameEl);
@@ -4664,6 +4717,172 @@ function doPost(e) {
         renderTrips();
         pushToCloud({ action: 'trip_upsert', trip: newTrip });
         showToast(`Created "${name}"`);
+      });
+
+      let editTripMembers = [];
+
+      function renderEditTripMemberChips() {
+        editTripMemberChipsEl.innerHTML = '';
+        const active = getActiveTrip();
+        const netMap = active ? computeTripBalances(active).net : {};
+        editTripMembers.forEach((member) => {
+          const bal = Math.round((netMap[member] || 0) * 100) / 100;
+          const hasBalance = Math.abs(bal) >= 0.01;
+          const chip = document.createElement('span');
+          chip.className = 'member-chip';
+          const label = document.createElement('span');
+          label.textContent = member;
+          const rm = document.createElement('button');
+          rm.type = 'button';
+          rm.className = 'member-chip-remove';
+          if (hasBalance) {
+            rm.style.opacity = '0.35';
+            rm.style.cursor = 'not-allowed';
+            rm.title = `Settle balance (${bal > 0 ? 'owed ' : 'owes '}${formatMoney(Math.abs(bal))}) before removing`;
+            rm.setAttribute('aria-label', `Cannot remove ${member}: unsettled balance`);
+          } else {
+            rm.setAttribute('aria-label', `Remove ${member}`);
+          }
+          rm.textContent = hasBalance ? '🔒' : '×';
+          rm.addEventListener('click', () => {
+            if (hasBalance) {
+              const msg = `Cannot remove ${member}: ${bal > 0 ? 'is owed' : 'owes'} ${formatMoney(Math.abs(bal))}. Clear their balance first.`;
+              editTripError.textContent = msg;
+              editTripError.style.display = 'block';
+              showToast(msg);
+              return;
+            }
+            editTripError.style.display = 'none';
+            editTripMembers = editTripMembers.filter((m) => m.toLowerCase() !== member.toLowerCase());
+            renderEditTripMemberChips();
+            renderEditTripMemberDropdown();
+          });
+          chip.appendChild(label);
+          chip.appendChild(rm);
+          editTripMemberChipsEl.appendChild(chip);
+        });
+      }
+
+      function addEditTripMember(rawName) {
+        const name = String(rawName || '').trim();
+        if (!name) return false;
+        const exists = editTripMembers.some((m) => m.toLowerCase() === name.toLowerCase());
+        if (!exists) {
+          editTripMembers.push(name);
+          renderEditTripMemberChips();
+        }
+        editTripMembersInput.value = '';
+        editTripMemberDropdownEl.classList.remove('open');
+        editTripMembersInput.focus();
+        return true;
+      }
+
+      function renderEditTripMemberDropdown() {
+        const query = editTripMembersInput.value.trim();
+        const qLower = query.toLowerCase();
+        const addedSet = new Set(editTripMembers.map((m) => m.toLowerCase()));
+        const matches = getKnownPeople().filter((p) => {
+          if (addedSet.has(p.name.toLowerCase())) return false;
+          if (!qLower) return true;
+          return p.name.toLowerCase().includes(qLower);
+        });
+
+        editTripMemberDropdownEl.innerHTML = '';
+        const exactMatch = matches.some((p) => p.name.toLowerCase() === qLower) || addedSet.has(qLower);
+        if (query && !exactMatch) {
+          const addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.className = 'member-dropdown-item';
+          addBtn.innerHTML = `<span>+ Add "${escapeHtml(query)}"</span><span class="member-dropdown-sub">Tap to add</span>`;
+          addBtn.addEventListener('mousedown', (ev) => ev.preventDefault());
+          addBtn.addEventListener('click', () => addEditTripMember(query));
+          editTripMemberDropdownEl.appendChild(addBtn);
+        }
+
+        matches.slice(0, 8).forEach((p) => {
+          const itemBtn = document.createElement('button');
+          itemBtn.type = 'button';
+          itemBtn.className = 'member-dropdown-item';
+          itemBtn.innerHTML = `<span>${escapeHtml(p.name)}</span><span class="member-dropdown-sub">${escapeHtml(p.source)}</span>`;
+          itemBtn.addEventListener('mousedown', (ev) => ev.preventDefault());
+          itemBtn.addEventListener('click', () => addEditTripMember(p.name));
+          editTripMemberDropdownEl.appendChild(itemBtn);
+        });
+
+        editTripMemberDropdownEl.classList.toggle('open', editTripMemberDropdownEl.children.length > 0);
+      }
+
+      editTripMembersInput.addEventListener('focus', renderEditTripMemberDropdown);
+      editTripMembersInput.addEventListener('input', renderEditTripMemberDropdown);
+      editTripMembersInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ',') {
+          e.preventDefault();
+          const val = editTripMembersInput.value.replace(/,/g, '').trim();
+          if (val) addEditTripMember(val);
+        } else if (e.key === 'Escape') {
+          editTripMemberDropdownEl.classList.remove('open');
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#editTripModal .member-picker-wrap')) {
+          editTripMemberDropdownEl.classList.remove('open');
+        }
+      });
+
+      editTripBtn.addEventListener('click', () => {
+        const active = getActiveTrip();
+        if (!active) return;
+        editTripError.style.display = 'none';
+        editTripNameInput.value = active.name || '';
+        editTripMembers = [...(active.members || [])];
+        editTripMembersInput.value = '';
+        editTripMemberDropdownEl.classList.remove('open');
+        renderEditTripMemberChips();
+        editTripModal.classList.add('open');
+      });
+
+      closeEditTripModalBtn.addEventListener('click', () => editTripModal.classList.remove('open'));
+      cancelEditTripBtn.addEventListener('click', () => editTripModal.classList.remove('open'));
+      editTripModal.addEventListener('click', (e) => {
+        if (e.target === editTripModal) editTripModal.classList.remove('open');
+      });
+
+      saveEditTripBtn.addEventListener('click', () => {
+        const active = getActiveTrip();
+        if (!active) return;
+        const pending = editTripMembersInput.value.trim();
+        if (pending) addEditTripMember(pending);
+        const newName = editTripNameInput.value.trim();
+        if (!newName || editTripMembers.length < 2) {
+          editTripError.textContent = 'Enter a group name and at least 2 members.';
+          editTripError.style.display = 'block';
+          return;
+        }
+        const netMap = computeTripBalances(active).net;
+        const blockedMember = (active.members || []).find((m) => !editTripMembers.includes(m) && Math.abs(Math.round((netMap[m] || 0) * 100) / 100) >= 0.01);
+        if (blockedMember) {
+          const bal = Math.round((netMap[blockedMember] || 0) * 100) / 100;
+          editTripError.textContent = `Cannot remove ${blockedMember}: ${bal > 0 ? 'is owed' : 'owes'} ${formatMoney(Math.abs(bal))}. Clear their balance first.`;
+          editTripError.style.display = 'block';
+          return;
+        }
+        editTripError.style.display = 'none';
+        const prevMembersSet = new Set(active.members || []);
+        const addedMembers = editTripMembers.filter((m) => !prevMembersSet.has(m));
+        active.name = newName;
+        active.members = [...editTripMembers];
+
+        // Keep existing selection for retained members and include newly added members for future expenses
+        const nextInvolved = new Set([...state.tripInvolved].filter((m) => active.members.includes(m)));
+        addedMembers.forEach((m) => nextInvolved.add(m));
+        state.tripInvolved = nextInvolved.size > 0 ? nextInvolved : new Set(active.members);
+
+        saveToStorage(TRIPS_KEY, state.trips);
+        editTripModal.classList.remove('open');
+        renderTrips();
+        pushToCloud({ action: 'trip_upsert', trip: active });
+        showToast(`Updated "${newName}"`);
       });
 
       deleteTripBtn.addEventListener('click', () => {
