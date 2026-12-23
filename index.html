@@ -1162,8 +1162,8 @@
     /* Top-level Sibling Feature Tabs */
     .main-tabs {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 4px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 14px;
@@ -1175,8 +1175,8 @@
       border: none;
       background: transparent;
       border-radius: 10px;
-      padding: 9px 4px;
-      font-size: 0.78rem;
+      padding: 9px 6px;
+      font-size: 0.84rem;
       font-weight: 700;
       color: var(--text-muted);
       cursor: pointer;
@@ -1196,6 +1196,34 @@
 
     .main-tab-panel.active {
       display: flex;
+    }
+
+    .sub-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+    }
+
+    .sub-tab-btn {
+      border: none;
+      background: transparent;
+      border-radius: 9px;
+      padding: 8px 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .sub-tab-btn.active {
+      background: var(--surface);
+      color: var(--primary-text);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
     }
 
     /* Group Splits / Trips */
@@ -1630,10 +1658,14 @@
       <button id="navTabExpenses" class="main-tab-btn active" type="button" role="tab" aria-selected="true">Expenses</button>
       <button id="navTabIncome" class="main-tab-btn" type="button" role="tab" aria-selected="false">Income</button>
       <button id="navTabLending" class="main-tab-btn" type="button" role="tab" aria-selected="false">Lending</button>
-      <button id="navTabTrips" class="main-tab-btn" type="button" role="tab" aria-selected="false">Group Splits</button>
     </nav>
 
     <div id="tabExpenses" class="main-tab-panel active">
+      <div class="sub-tabs" role="tablist" aria-label="Expense type">
+        <button id="subTabIndividualBtn" class="sub-tab-btn active" type="button" role="tab" aria-selected="true">Individual</button>
+        <button id="subTabGroupBtn" class="sub-tab-btn" type="button" role="tab" aria-selected="false">Group Expense</button>
+      </div>
+      <div id="expSubIndividual" class="main-tab-panel active">
     <!-- Add Expense Form -->
     <section class="card" aria-label="Add expense">
       <h2 class="card-title">Add Expense</h2>
@@ -1764,123 +1796,8 @@
         <div id="expenseList" class="expense-list"></div>
       </div>
     </section>
-    </div><!-- /#tabExpenses -->
-
-    <div id="tabIncome" class="main-tab-panel">
-      <section class="card" aria-label="Add income">
-        <h2 class="card-title">Add Income</h2>
-        <form id="incomeForm" novalidate>
-          <div class="form-row">
-            <div class="field">
-              <label for="incomeAmountInput">Amount</label>
-              <input id="incomeAmountInput" class="input amount-input" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="0.00" required />
-            </div>
-            <div class="field">
-              <label for="incomeDateInput">Date</label>
-              <input id="incomeDateInput" class="input date-trigger" type="text" readonly aria-label="Select income date" required />
-            </div>
-          </div>
-
-          <div class="field">
-            <label>Category</label>
-            <div id="incomeCategoryPills" class="category-pills"></div>
-          </div>
-
-          <div class="field">
-            <label for="incomeNoteInput">Note (optional)</label>
-            <input id="incomeNoteInput" class="input" type="text" maxlength="60" placeholder="e.g., Monthly salary, Client payout" />
-          </div>
-
-          <button id="submitIncomeBtn" class="btn-submit" type="submit" style="background-color:#16a34a;">Add Income</button>
-          <div id="incomeFormError" class="form-error" role="alert">Please enter an amount greater than 0.</div>
-        </form>
-      </section>
-
-      <section class="card" aria-label="Income summary and history">
-        <h2 class="card-title">Income Summary</h2>
-        <div class="summary-grid" style="grid-template-columns: repeat(2, 1fr); margin-bottom: 14px;">
-          <div class="stat-box income">
-            <div class="stat-label">This Month</div>
-            <div id="incMonthTotalValue" class="stat-value">₹0.00</div>
-            <div id="incMonthCountSub" class="stat-sub">0 entries</div>
-          </div>
-          <div class="stat-box income">
-            <div class="stat-label">This Year</div>
-            <div id="incYearTotalValue" class="stat-value">₹0.00</div>
-            <div id="incYearCountSub" class="stat-sub">0 entries</div>
-          </div>
-        </div>
-
-        <div class="people-summary-box" style="margin-top:0; padding-top:10px;">
-          <div class="people-summary-header">
-            <button id="toggleIncomeListBtn" class="collapse-toggle" type="button" aria-expanded="false" aria-controls="incomeListBody">
-              <span id="incomeListChevron" class="collapse-chevron collapsed">&#9662;</span>
-              <span id="incomeListTitleText">Income History (0)</span>
-            </button>
-          </div>
-          <div id="incomeListBody" style="display:none; margin-top:10px;">
-            <div id="incomeList" class="expense-list"></div>
-          </div>
-        </div>
-      </section>
-    </div><!-- /#tabIncome -->
-
-    <div id="tabLending" class="main-tab-panel">
-    <!-- Lending Tracker -->
-    <section class="card" aria-label="Lending and borrowing tracker">
-      <div class="card-title" style="align-items:flex-start; gap:8px;">
-        <span>Lending &amp; Borrowing</span>
-        <div class="lending-badges">
-          <span id="lendingPendingBadge" class="lending-badge">Owed to you: ₹0.00</span>
-          <span id="borrowPendingBadge" class="lending-badge borrow">You owe: ₹0.00</span>
-        </div>
-      </div>
-
-      <div class="type-toggle" role="tablist" aria-label="Lend or borrow">
-        <button id="kindLentBtn" class="type-btn active expense" type="button">Lent (Owed to me)</button>
-        <button id="kindBorrowedBtn" class="type-btn income" type="button" style="color:var(--text-muted);">Borrowed (I owe)</button>
-      </div>
-
-      <form id="lendingForm" novalidate style="margin-bottom: 12px;">
-        <div class="lending-form-grid">
-          <input id="lendPersonInput" class="input" type="text" maxlength="35" placeholder="Person name" required />
-          <input id="lendAmountInput" class="input" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="Amount" required />
-        </div>
-        <div class="lending-form-grid">
-          <input id="lendDateInput" class="input date-trigger" type="text" readonly aria-label="Select date" required />
-          <input id="lendNoteInput" class="input" type="text" maxlength="50" placeholder="Note (optional)" />
-        </div>
-        <button id="submitLendBtn" class="btn-submit" type="submit" style="min-height:42px;">Add Lending</button>
-        <div id="lendFormError" class="form-error" role="alert">Enter a person name and amount greater than 0.</div>
-      </form>
-
-      <div class="people-summary-box" style="margin-top:0; padding-top:10px;">
-        <div class="people-summary-header">
-          <button id="toggleLendingListBtn" class="collapse-toggle" type="button" aria-expanded="false" aria-controls="lendingListBody">
-            <span id="lendingListChevron" class="collapse-chevron collapsed">&#9662;</span>
-            <span id="lendingListTitleText">Lending &amp; Borrowing History (0)</span>
-          </button>
-        </div>
-        <div id="lendingListBody" style="display:none; margin-top:10px;">
-          <div id="lendingList" class="expense-list"></div>
-        </div>
-      </div>
-
-      <div class="people-summary-box">
-        <div class="people-summary-header">
-          <button id="togglePeopleBtn" class="collapse-toggle" type="button" aria-expanded="false" aria-controls="peopleSummaryBody">
-            <span id="peopleChevron" class="collapse-chevron collapsed">&#9662;</span>
-            <span id="peopleTitleText">People Summary (0)</span>
-          </button>
-        </div>
-        <div id="peopleSummaryBody" style="display:none;">
-          <div id="peopleSummaryList" class="people-list"></div>
-        </div>
-      </div>
-    </section>
-    </div><!-- /#tabLending -->
-
-    <div id="tabTrips" class="main-tab-panel">
+      </div><!-- /#expSubIndividual -->
+      <div id="expSubGroup" class="main-tab-panel">
       <!-- Trip / Outing / Dinner Selector & Creator -->
       <section class="card" aria-label="Group splits">
         <div class="card-title">
@@ -1997,7 +1914,124 @@
         </div>
         </div><!-- /#activeTripBody -->
       </section>
-    </div><!-- /#tabTrips -->
+      </div><!-- /#expSubGroup -->
+    </div><!-- /#tabExpenses -->
+
+    <div id="tabIncome" class="main-tab-panel">
+      <section class="card" aria-label="Add income">
+        <h2 class="card-title">Add Income</h2>
+        <form id="incomeForm" novalidate>
+          <div class="form-row">
+            <div class="field">
+              <label for="incomeAmountInput">Amount</label>
+              <input id="incomeAmountInput" class="input amount-input" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="0.00" required />
+            </div>
+            <div class="field">
+              <label for="incomeDateInput">Date</label>
+              <input id="incomeDateInput" class="input date-trigger" type="text" readonly aria-label="Select income date" required />
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Category</label>
+            <div id="incomeCategoryPills" class="category-pills"></div>
+          </div>
+
+          <div class="field">
+            <label for="incomeNoteInput">Note (optional)</label>
+            <input id="incomeNoteInput" class="input" type="text" maxlength="60" placeholder="e.g., Monthly salary, Client payout" />
+          </div>
+
+          <button id="submitIncomeBtn" class="btn-submit" type="submit" style="background-color:#16a34a;">Add Income</button>
+          <div id="incomeFormError" class="form-error" role="alert">Please enter an amount greater than 0.</div>
+        </form>
+      </section>
+
+      <section class="card" aria-label="Income summary and history">
+        <h2 class="card-title">Income Summary</h2>
+        <div class="summary-grid" style="grid-template-columns: repeat(2, 1fr); margin-bottom: 14px;">
+          <div class="stat-box income">
+            <div class="stat-label">This Month</div>
+            <div id="incMonthTotalValue" class="stat-value">₹0.00</div>
+            <div id="incMonthCountSub" class="stat-sub">0 entries</div>
+          </div>
+          <div class="stat-box income">
+            <div class="stat-label">This Year</div>
+            <div id="incYearTotalValue" class="stat-value">₹0.00</div>
+            <div id="incYearCountSub" class="stat-sub">0 entries</div>
+          </div>
+        </div>
+
+        <div class="people-summary-box" style="margin-top:0; padding-top:10px;">
+          <div class="people-summary-header">
+            <button id="toggleIncomeListBtn" class="collapse-toggle" type="button" aria-expanded="false" aria-controls="incomeListBody">
+              <span id="incomeListChevron" class="collapse-chevron collapsed">&#9662;</span>
+              <span id="incomeListTitleText">Income History (0)</span>
+            </button>
+          </div>
+          <div id="incomeListBody" style="display:none; margin-top:10px;">
+            <div id="incomeList" class="expense-list"></div>
+          </div>
+        </div>
+      </section>
+    </div><!-- /#tabIncome -->
+
+    <div id="tabLending" class="main-tab-panel">
+    <!-- Lending Tracker -->
+    <section class="card" aria-label="Lending and borrowing tracker">
+      <div class="card-title" style="align-items:flex-start; gap:8px;">
+        <span>Lending &amp; Borrowing</span>
+        <div class="lending-badges">
+          <span id="lendingPendingBadge" class="lending-badge">Owed to you: ₹0.00</span>
+          <span id="borrowPendingBadge" class="lending-badge borrow">You owe: ₹0.00</span>
+        </div>
+      </div>
+
+      <div class="type-toggle" role="tablist" aria-label="Lend or borrow">
+        <button id="kindLentBtn" class="type-btn active expense" type="button">Lent (Owed to me)</button>
+        <button id="kindBorrowedBtn" class="type-btn income" type="button" style="color:var(--text-muted);">Borrowed (I owe)</button>
+      </div>
+
+      <form id="lendingForm" novalidate style="margin-bottom: 12px;">
+        <div class="lending-form-grid">
+          <input id="lendPersonInput" class="input" type="text" maxlength="35" placeholder="Person name" required />
+          <input id="lendAmountInput" class="input" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="Amount" required />
+        </div>
+        <div class="lending-form-grid">
+          <input id="lendDateInput" class="input date-trigger" type="text" readonly aria-label="Select date" required />
+          <input id="lendNoteInput" class="input" type="text" maxlength="50" placeholder="Note (optional)" />
+        </div>
+        <button id="submitLendBtn" class="btn-submit" type="submit" style="min-height:42px;">Add Lending</button>
+        <div id="lendFormError" class="form-error" role="alert">Enter a person name and amount greater than 0.</div>
+      </form>
+
+      <div class="people-summary-box" style="margin-top:0; padding-top:10px;">
+        <div class="people-summary-header">
+          <button id="toggleLendingListBtn" class="collapse-toggle" type="button" aria-expanded="false" aria-controls="lendingListBody">
+            <span id="lendingListChevron" class="collapse-chevron collapsed">&#9662;</span>
+            <span id="lendingListTitleText">Lending &amp; Borrowing History (0)</span>
+          </button>
+        </div>
+        <div id="lendingListBody" style="display:none; margin-top:10px;">
+          <div id="lendingList" class="expense-list"></div>
+        </div>
+      </div>
+
+      <div class="people-summary-box">
+        <div class="people-summary-header">
+          <button id="togglePeopleBtn" class="collapse-toggle" type="button" aria-expanded="false" aria-controls="peopleSummaryBody">
+            <span id="peopleChevron" class="collapse-chevron collapsed">&#9662;</span>
+            <span id="peopleTitleText">People Summary (0)</span>
+          </button>
+        </div>
+        <div id="peopleSummaryBody" style="display:none;">
+          <div id="peopleSummaryList" class="people-list"></div>
+        </div>
+      </div>
+    </section>
+    </div><!-- /#tabLending -->
+
+
   </main>
 
   <!-- Toast Notification -->
@@ -2446,6 +2480,7 @@ function doPost(e) {
         lending: loadFromStorage(LENDING_KEY, []),
         trips: loadFromStorage(TRIPS_KEY, []),
         activeTab: 'expenses',
+        expenseSubTab: 'individual',
         activeTripId: null,
         tripInvolved: new Set(),
         tripSplitMode: 'equal',
@@ -2590,11 +2625,13 @@ function doPost(e) {
       const navTabExpenses = document.getElementById('navTabExpenses');
       const navTabIncome = document.getElementById('navTabIncome');
       const navTabLending = document.getElementById('navTabLending');
-      const navTabTrips = document.getElementById('navTabTrips');
       const tabExpenses = document.getElementById('tabExpenses');
       const tabIncome = document.getElementById('tabIncome');
       const tabLending = document.getElementById('tabLending');
-      const tabTrips = document.getElementById('tabTrips');
+      const subTabIndividualBtn = document.getElementById('subTabIndividualBtn');
+      const subTabGroupBtn = document.getElementById('subTabGroupBtn');
+      const expSubIndividual = document.getElementById('expSubIndividual');
+      const expSubGroup = document.getElementById('expSubGroup');
       const incomeForm = document.getElementById('incomeForm');
       const incomeAmountInput = document.getElementById('incomeAmountInput');
       const incomeDateInput = document.getElementById('incomeDateInput');
@@ -4100,21 +4137,29 @@ function doPost(e) {
         navTabExpenses.classList.toggle('active', tab === 'expenses');
         navTabIncome.classList.toggle('active', tab === 'income');
         navTabLending.classList.toggle('active', tab === 'lending');
-        navTabTrips.classList.toggle('active', tab === 'trips');
         navTabExpenses.setAttribute('aria-selected', String(tab === 'expenses'));
         navTabIncome.setAttribute('aria-selected', String(tab === 'income'));
         navTabLending.setAttribute('aria-selected', String(tab === 'lending'));
-        navTabTrips.setAttribute('aria-selected', String(tab === 'trips'));
         tabExpenses.classList.toggle('active', tab === 'expenses');
         tabIncome.classList.toggle('active', tab === 'income');
         tabLending.classList.toggle('active', tab === 'lending');
-        tabTrips.classList.toggle('active', tab === 'trips');
+      }
+
+      function setExpenseSubTab(sub) {
+        state.expenseSubTab = sub;
+        subTabIndividualBtn.classList.toggle('active', sub === 'individual');
+        subTabGroupBtn.classList.toggle('active', sub === 'group');
+        subTabIndividualBtn.setAttribute('aria-selected', String(sub === 'individual'));
+        subTabGroupBtn.setAttribute('aria-selected', String(sub === 'group'));
+        expSubIndividual.classList.toggle('active', sub === 'individual');
+        expSubGroup.classList.toggle('active', sub === 'group');
       }
 
       navTabExpenses.addEventListener('click', () => setMainTab('expenses'));
       navTabIncome.addEventListener('click', () => setMainTab('income'));
       navTabLending.addEventListener('click', () => setMainTab('lending'));
-      navTabTrips.addEventListener('click', () => setMainTab('trips'));
+      subTabIndividualBtn.addEventListener('click', () => setExpenseSubTab('individual'));
+      subTabGroupBtn.addEventListener('click', () => setExpenseSubTab('group'));
 
       function getKnownPeople() {
         const peopleMap = new Map();
