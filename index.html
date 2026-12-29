@@ -1994,7 +1994,10 @@
 
       <form id="lendingForm" novalidate style="margin-bottom: 12px;">
         <div class="lending-form-grid">
-          <input id="lendPersonInput" class="input" type="text" maxlength="35" placeholder="Person name" required />
+          <div class="member-picker-wrap">
+            <input id="lendPersonInput" class="input" type="text" maxlength="35" autocomplete="off" placeholder="Person name" required />
+            <div id="lendPersonDropdown" class="member-dropdown" role="listbox" aria-label="Previously added people"></div>
+          </div>
           <input id="lendAmountInput" class="input" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="Amount" required />
         </div>
         <div class="lending-form-grid">
@@ -2620,6 +2623,7 @@ function doPost(e) {
       const settleFormError = document.getElementById('settleFormError');
       let settleTarget = null;
       const lendPersonInput = document.getElementById('lendPersonInput');
+      const lendPersonDropdownEl = document.getElementById('lendPersonDropdown');
       const lendAmountInput = document.getElementById('lendAmountInput');
       const lendDateInput = document.getElementById('lendDateInput');
       const navTabExpenses = document.getElementById('navTabExpenses');
@@ -5229,6 +5233,59 @@ function doPost(e) {
       setDateInput(incomeDateInput, todayISO());
       setDateInput(lendDateInput, todayISO());
 
+      function renderLendPersonDropdown() {
+        const query = lendPersonInput.value.trim().toLowerCase();
+        const me = getMyName().toLowerCase();
+        const peopleMap = new Map();
+        const addPerson = (rawName, sourceLabel) => {
+          const name = String(rawName || '').trim();
+          if (!name) return;
+          const key = name.toLowerCase();
+          if (me && key === me) return;
+          if (!peopleMap.has(key)) peopleMap.set(key, { name, source: sourceLabel });
+        };
+        (state.lending || []).forEach((l) => addPerson(l.person, 'Lending'));
+        (state.trips || []).forEach((t) => {
+          (t.members || []).forEach((m) => addPerson(m, 'Groups'));
+        });
+
+        const matches = Array.from(peopleMap.values()).filter((p) => {
+          if (!query) return true;
+          return p.name.toLowerCase().includes(query);
+        });
+
+        lendPersonDropdownEl.innerHTML = '';
+        matches.slice(0, 8).forEach((p) => {
+          const itemBtn = document.createElement('button');
+          itemBtn.type = 'button';
+          itemBtn.className = 'member-dropdown-item';
+          itemBtn.innerHTML = `<span>${escapeHtml(p.name)}</span><span class="member-dropdown-sub">${escapeHtml(p.source)}</span>`;
+          itemBtn.addEventListener('mousedown', (ev) => ev.preventDefault());
+          itemBtn.addEventListener('click', () => {
+            lendPersonInput.value = p.name;
+            lendPersonDropdownEl.classList.remove('open');
+            lendAmountInput.focus();
+          });
+          lendPersonDropdownEl.appendChild(itemBtn);
+        });
+
+        lendPersonDropdownEl.classList.toggle('open', lendPersonDropdownEl.children.length > 0);
+      }
+
+      lendPersonInput.addEventListener('focus', renderLendPersonDropdown);
+      lendPersonInput.addEventListener('input', renderLendPersonDropdown);
+      lendPersonInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          lendPersonDropdownEl.classList.remove('open');
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#lendingForm .member-picker-wrap')) {
+          lendPersonDropdownEl.classList.remove('open');
+        }
+      });
+
       lendingForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const person = lendPersonInput.value.trim();
@@ -5256,6 +5313,7 @@ function doPost(e) {
         state.lending.unshift(loan);
         saveToStorage(LENDING_KEY, state.lending);
         lendPersonInput.value = '';
+        lendPersonDropdownEl.classList.remove('open');
         lendAmountInput.value = '';
         lendNoteInput.value = '';
         setDateInput(lendDateInput, todayISO());
