@@ -2178,6 +2178,10 @@
           <input id="importJsonInput" type="file" accept=".json,application/json" style="display:none;" />
         </div>
       </div>
+      <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; font-size:0.75rem; color:var(--text-muted);">
+        <span>PocketLedger</span>
+        <span id="appVersionBadge" style="font-weight:700; color:var(--primary-text);">v2026.12.29.1</span>
+      </div>
     </div>
   </div>
 
@@ -2240,6 +2244,7 @@
 
   <script>
     (function () {
+      const APP_VERSION = '2026.12.29.1';
       const STORAGE_KEY = 'pocketledger_expenses_v1';
       const MY_NAME_KEY = 'pocketledger_my_name_v1';
       const PASSCODE_KEY = 'pocketledger_reset_passcode_v1';
@@ -2591,6 +2596,8 @@ function doPost(e) {
       const syncNowBtn = document.getElementById('syncNowBtn');
       const copyScriptBtn = document.getElementById('copyScriptBtn');
       const syncStatusText = document.getElementById('syncStatusText');
+      const appVersionBadge = document.getElementById('appVersionBadge');
+      if (appVersionBadge) appVersionBadge.textContent = 'v' + APP_VERSION;
       const appsScriptCodeEl = document.getElementById('appsScriptCode');
       const categoryModal = document.getElementById('categoryModal');
       const closeCatModalBtn = document.getElementById('closeCatModalBtn');
@@ -3866,6 +3873,7 @@ function doPost(e) {
         }
         const payload = {
           version: 1,
+          appVersion: APP_VERSION,
           exportedAt: new Date().toISOString(),
           currency: state.currency,
           customCategories: state.customCategories,
