@@ -1995,7 +1995,8 @@
       <form id="lendingForm" novalidate style="margin-bottom: 12px;">
         <div class="lending-form-grid">
           <div class="member-picker-wrap">
-            <input id="lendPersonInput" class="input" type="text" maxlength="35" autocomplete="off" placeholder="Person name" required />
+            <input id="lendPersonInput" class="input" type="text" maxlength="35" autocomplete="off" placeholder="Person name" style="padding-right:32px;" required />
+            <button id="lendPersonToggleBtn" type="button" aria-label="Show saved people" style="position:absolute; right:4px; top:50%; transform:translateY(-50%); border:none; background:transparent; color:var(--text-muted); font-size:0.9rem; width:28px; height:28px; cursor:pointer; display:flex; align-items:center; justify-content:center;">&#9662;</button>
             <div id="lendPersonDropdown" class="member-dropdown" role="listbox" aria-label="Previously added people"></div>
           </div>
           <input id="lendAmountInput" class="input" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="Amount" required />
@@ -2180,7 +2181,7 @@
       </div>
       <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; font-size:0.75rem; color:var(--text-muted);">
         <span>PocketLedger</span>
-        <span id="appVersionBadge" style="font-weight:700; color:var(--primary-text);">v2026.12.29.1</span>
+        <span id="appVersionBadge" style="font-weight:700; color:var(--primary-text);">v2026.12.29.2</span>
       </div>
     </div>
   </div>
@@ -2244,7 +2245,7 @@
 
   <script>
     (function () {
-      const APP_VERSION = '2026.12.29.1';
+      const APP_VERSION = '2026.12.29.2';
       const STORAGE_KEY = 'pocketledger_expenses_v1';
       const MY_NAME_KEY = 'pocketledger_my_name_v1';
       const PASSCODE_KEY = 'pocketledger_reset_passcode_v1';
@@ -2630,6 +2631,7 @@ function doPost(e) {
       const settleFormError = document.getElementById('settleFormError');
       let settleTarget = null;
       const lendPersonInput = document.getElementById('lendPersonInput');
+      const lendPersonToggleBtn = document.getElementById('lendPersonToggleBtn');
       const lendPersonDropdownEl = document.getElementById('lendPersonDropdown');
       const lendAmountInput = document.getElementById('lendAmountInput');
       const lendDateInput = document.getElementById('lendDateInput');
@@ -5280,8 +5282,29 @@ function doPost(e) {
         lendPersonDropdownEl.classList.toggle('open', lendPersonDropdownEl.children.length > 0);
       }
 
+      function renderLendPersonDropdownWithEmpty(showEmpty) {
+        renderLendPersonDropdown();
+        if (showEmpty && lendPersonDropdownEl.children.length === 0) {
+          const empty = document.createElement('div');
+          empty.style.cssText = 'padding:9px 12px; font-size:0.8rem; color:var(--text-muted);';
+          empty.textContent = 'No saved people yet. Type a name to add.';
+          lendPersonDropdownEl.appendChild(empty);
+          lendPersonDropdownEl.classList.add('open');
+        }
+      }
+
       lendPersonInput.addEventListener('focus', renderLendPersonDropdown);
+      lendPersonInput.addEventListener('click', () => renderLendPersonDropdownWithEmpty(true));
       lendPersonInput.addEventListener('input', renderLendPersonDropdown);
+      lendPersonToggleBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (lendPersonDropdownEl.classList.contains('open')) {
+          lendPersonDropdownEl.classList.remove('open');
+        } else {
+          renderLendPersonDropdownWithEmpty(true);
+        }
+      });
       lendPersonInput.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
           lendPersonDropdownEl.classList.remove('open');
